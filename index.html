@@ -1,0 +1,1485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Live whiteboard tutor</title>
+<meta name="claude:search" content="A live AI private tutor that talks with you by voice while writing equations, graphs and diagrams on a whiteboard. Drop in any PDF, Word, PowerPoint or text file, or type any topic, and it teaches it step by step, asks questions, quizzes you and checks your handwritten work. Similar to a voice tutor with a whiteboard.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css">
+<style>
+:root{color-scheme:light dark;--chrome:light-dark(#eef1f4,#0f1720);--panel:light-dark(#ffffff,#16212c);--ink:light-dark(#14202b,#e6edf3);--mute:light-dark(#5b6875,#93a1af);--line:light-dark(#d5dbe1,#2a3846);--blue:#1f5fbf;--red:#d23b2a;--green:#1f8a4c;--board:#fdfdfb;--marker:#1d232b;--accent:#e0452b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--chrome);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:8px 12px;min-height:40px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button.primary{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600}
+input[type=text],input[type=password],select,textarea{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:16px}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:52px minmax(0,1fr) auto;height:100vh;height:100dvh}
+header{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:0 14px;border-bottom:1px solid var(--line);background:var(--panel)}
+header h1{font:700 18px/1 Inter,sans-serif;margin:0;letter-spacing:-.01em}
+header .sp{flex:1}
+#status{font-size:13px;padding:5px 10px;border-radius:99px;background:var(--chrome);color:var(--mute);white-space:nowrap}
+#status.listen{background:var(--red);color:#fff}#status.speak{background:var(--blue);color:#fff}#status.think{background:#b7791f;color:#fff}
+.boardwrap{position:relative;display:flex;flex-direction:column;padding:12px;min-height:0}
+.board{position:relative;flex:1;background:var(--board);color:var(--marker);border-radius:14px;box-shadow:0 1px 0 #0001,0 10px 30px #0002;border:10px solid #c9ced3;overflow:auto;background-image:radial-gradient(#e6e8ea 1px,transparent 1px);background-size:22px 22px;font-family:Kalam,cursive}
+:root[data-theme=dark] .board,.board{color-scheme:light}
+.page{padding:22px 28px 120px;display:none}
+.page.on{display:block}
+.pagenav{display:flex;align-items:center;gap:8px;padding:8px 2px 0;font-size:13px;color:var(--mute)}
+.pagenav button{min-height:32px;padding:4px 10px}
+.item{margin:0 0 16px;visibility:hidden}
+.item.show{visibility:visible}
+.ch{opacity:0;transition:opacity .12s}.ch.on{opacity:1}
+.tip{display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-left:1px;vertical-align:middle;box-shadow:0 0 0 2px #fff}
+.b-title{font-size:34px;font-weight:700;line-height:1.1;color:var(--blue);border-bottom:3px solid var(--blue);display:inline-block;padding-bottom:2px}
+.b-text{font-size:22px;line-height:1.35}
+.b-text.red{color:var(--red)}.b-text.blue{color:var(--blue)}.b-text.green{color:var(--green)}
+.b-eq{font-size:21px;overflow-x:auto;padding:4px 0}
+.b-eq .katex{font-size:1.25em}
+.b-eq .lab{font-size:18px;color:var(--red);margin-top:2px}
+.b-box{font-size:22px;border:3px solid var(--red);border-radius:12px 18px 10px 16px;padding:10px 16px;display:inline-block;max-width:100%}
+.b-plot .ttl,.b-dag .ttl{font-size:20px;font-weight:700}
+.b-plot .pl{width:100%;height:320px}
+.sliders{display:flex;flex-wrap:wrap;gap:6px 18px;font:14px Inter,sans-serif;color:#334}
+.sliders label{display:flex;align-items:center;gap:8px}
+.sliders input{width:160px;accent-color:var(--blue)}
+.b-table table{border-collapse:collapse;font-size:20px}
+.b-table td,.b-table th{border-bottom:2px solid #9aa3ab;padding:4px 14px;text-align:left}
+.b-table th{color:var(--blue)}
+.b-dag svg{width:100%;display:block}
+.welcome{max-width:760px}
+.welcome h2{font:700 44px/1.05 Kalam,cursive;color:var(--blue);margin:8px 0 6px}
+.welcome p{font:17px/1.5 Inter,sans-serif;color:#3c4752;margin:0 0 16px}
+.start{display:flex;gap:8px;flex-wrap:wrap}
+.start input{flex:1 1 260px;background:#fff;color:#14202b}
+.drop{display:block;cursor:pointer;margin:16px 0;border:3px dashed #9fb3c8;border-radius:16px;padding:22px;text-align:center;font:16px Inter,sans-serif;color:#3c4752;background:#fff8}
+.drop button{background:#fff;color:#14202b;margin:4px}.drop.hot{border-color:var(--blue);background:#e8f0fb}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{font-size:14px;min-height:36px;padding:6px 12px;border-radius:99px}
+.welcome .chips button{background:#fff;color:#14202b;border-color:#c8d1da}
+.askbar{position:sticky;bottom:0;margin:0;padding:12px 16px;background:#fff8e1;border-top:3px solid #f0c14b;font:17px/1.4 Inter,sans-serif;color:#2b2310;display:none}
+.askbar.on{display:block}
+.askbar b{font-family:Kalam,cursive;font-size:20px}
+.askbar .chips{margin-top:8px}
+.askbar .chips button{background:#fff;color:#2b2310}
+#scratch{position:absolute;inset:12px 12px 44px;border-radius:14px;pointer-events:none;touch-action:none}
+#scratch.on{pointer-events:auto;cursor:crosshair;outline:3px dashed var(--red);outline-offset:-6px}
+.scratchtools{position:absolute;right:28px;bottom:58px;display:none;gap:6px}
+.scratchtools.on{display:flex}
+.scratchtools button{background:#fff;color:#14202b}
+aside{border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0}
+aside h3{font-size:12px;text-transform:none;color:var(--mute);margin:14px 14px 6px;font-weight:600}
+#sources{padding:0 14px;display:flex;flex-direction:column;gap:6px;max-height:26vh;overflow:auto}
+.src{display:flex;align-items:center;gap:8px;font-size:13px;padding:6px 8px;border:1px solid var(--line);border-radius:8px}
+.src span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.src button{min-height:28px;padding:2px 8px;font-size:12px}
+#plan{padding:0 14px;display:flex;flex-direction:column;gap:4px;max-height:30vh;overflow:auto}
+#plan button{text-align:left;font-size:13px;min-height:34px;padding:6px 10px;display:flex;gap:8px}
+#plan button.done{color:var(--mute)}
+#plan button.done::before{content:"✓";color:var(--green)}
+#log{flex:1;overflow:auto;padding:6px 14px 14px;display:flex;flex-direction:column;gap:8px}
+.msg{font-size:14px;padding:8px 10px;border-radius:12px;max-width:95%}
+.msg.t{background:var(--chrome)}
+.msg.u{background:var(--blue);color:#fff;align-self:flex-end}
+.msg.e{background:#fde8e4;color:#7a1d10}
+footer{grid-column:1/-1;border-top:1px solid var(--line);background:var(--panel);padding:8px 14px;display:flex;flex-direction:column;gap:6px}
+.row{display:flex;gap:8px;align-items:center}
+#mic{width:56px;height:56px;border-radius:50%;background:var(--red);border:0;color:#fff;flex:none;display:grid;place-items:center;padding:0}
+#mic svg{width:26px;height:26px}
+#mic.on{animation:pulse 1.2s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 10px #d23b2a33}}
+#q{flex:1}
+#live{font-size:13px;color:var(--mute);font-style:italic}#live:empty{display:none}
+.quick{overflow-x:auto;flex-wrap:nowrap}.quick button{flex:none}
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--ink);max-width:520px;width:calc(100% - 24px);padding:20px}
+dialog::backdrop{background:#0008}
+dialog h2{margin:0 0 12px;font-size:20px}
+dialog label{display:block;margin:12px 0 4px;font-size:14px;font-weight:600}
+dialog .note{font-size:13px;color:var(--mute)}
+dialog input,dialog select{width:100%}
+dialog .row{justify-content:flex-end;margin-top:16px}
+.hide{display:none!important}
+#stopBtn{background:#c0392b;color:#fff;border-color:#a93226;font-weight:600}#stopBtn:hover{background:#a93226}
+@media(max-width:900px){body{overflow:auto}.app{grid-template-columns:minmax(0,1fr);grid-template-rows:52px 62vh auto auto;height:auto}aside{border-left:0;border-top:1px solid var(--line);max-height:50vh}.page{padding:16px 16px 100px}.b-title{font-size:28px}.welcome h2{font-size:34px}}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <h1>Live whiteboard tutor</h1>
+  <span id="status">Ready</span>
+  <span class="sp"></span>
+  <button id="costBtn" class="hide" title="Usage and cost">$0.00</button>
+  <button id="stopBtn" title="Stop everything now: ends the voice call, cancels any answer being written and stops all API charges (Esc)">&#9632; Stop</button>
+  <button id="fsBtn">Full screen</button>
+  <button id="newBtn" title="Start a new lesson">New lesson</button>
+  <button id="setBtn">Voice and settings</button>
+</header>
+
+<section class="boardwrap">
+  <div class="board" id="board">
+    <div class="page on" id="p0">
+      <div class="welcome">
+        <h2>What do you want to learn?</h2>
+        <p>Type any topic, or drop in your own files or a whole project folder (PDF, Word, PowerPoint, notebooks, code, data, images). The tutor talks you through it live, writes on this board as it speaks, and stops to check you understood. Tap the red mic, or hold Space, to talk back at any time, including to interrupt.</p>
+        <form class="start" id="startForm"><input type="text" id="topic" placeholder="e.g. Difference-in-differences and the parallel trends test" aria-label="Topic"><button class="primary" type="submit">Teach me</button></form>
+        <div class="drop" id="drop">Drop files or a whole project folder here, or <button type="button" id="pickFiles">choose files</button> <button type="button" id="pickFolder">choose a folder</button><input type="file" id="file" multiple hidden><input type="file" id="folder" webkitdirectory directory multiple hidden></div>
+        <div class="chips" id="examples"></div>
+      </div>
+    </div>
+    <div class="askbar" id="askbar"><b>Your turn: </b><span id="askText"></span><div class="chips" id="askChoices"></div></div>
+  </div>
+  <canvas id="scratch"></canvas>
+  <div class="scratchtools" id="stools"><button id="sClear">Clear ink</button><button id="sCheck" class="primary">Check my work</button><button id="sClose">Done</button></div>
+  <div class="pagenav"><button id="prevP" aria-label="Previous board">‹</button><span id="pinfo">Board 1 of 1</span><button id="nextP" aria-label="Next board">›</button><span class="sp" style="flex:1"></span><button id="scratchBtn">Write on the board</button></div>
+</section>
+
+<aside>
+  <h3>Your materials</h3>
+  <div id="sources"><div class="note" style="font-size:13px;color:var(--mute)">None yet. Add files on the board, or just name a topic.</div></div>
+  <div class="row" style="padding:6px 14px"><button id="addFiles" style="flex:1">Add files</button><button id="addFolder" style="flex:1">Add folder</button></div>
+  <h3 id="planH" class="hide">Lesson plan</h3>
+  <div id="plan"></div>
+  <h3>Conversation</h3>
+  <div id="log" aria-live="polite"></div>
+</aside>
+
+<footer>
+  <div class="row">
+    <button id="mic" aria-label="Talk to the tutor"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2z"/></svg></button>
+    <form id="askForm" class="row" style="flex:1"><input type="text" id="q" placeholder="Ask, answer, or say what confuses you" aria-label="Message to tutor"><button class="primary" type="submit">Send</button></form>
+    <button id="stop">Stop</button>
+  </div>
+  <div id="live"></div>
+  <div class="row quick" id="quick"></div>
+</footer>
+</div>
+
+<dialog id="usage">
+  <h2>Usage and cost</h2>
+  <div class="note">Estimates from OpenAI's published prices and the usage the API reports. Check your OpenAI billing page for exact totals.</div>
+  <div id="usageBody" style="font-size:14px;margin-top:10px"></div>
+  <div class="row"><button id="usageReset">Reset this month</button><button id="usageClose" class="primary">Done</button></div>
+</dialog>
+<dialog id="settings">
+  <h2>Voice and settings</h2>
+  <label for="vEngine">Tutor voice</label>
+  <select id="vEngine"></select>
+  <div class="note" id="vNote"></div>
+  <div id="claudeVoiceOpts"><label for="vName">Claude voice</label><select id="vName"><option value="">My default</option><option>buttery</option><option>airy</option><option>glassy</option><option>rounded</option></select></div>
+  <div id="oaVoiceOpts" class="hide">
+    <label for="oaVoice">OpenAI voice</label><input type="text" id="oaVoice" list="oaVoices"><datalist id="oaVoices"><option>marin</option><option>cedar</option><option>alloy</option><option>ash</option><option>ballad</option><option>coral</option><option>echo</option><option>sage</option><option>shimmer</option><option>verse</option><option>cove</option></datalist><div class="note">Pick one or type any voice name, including a custom voice id from your OpenAI account.</div>
+    <label for="oaTts">OpenAI speech model</label><input type="text" id="oaTts" value="gpt-4o-mini-tts">
+  </div>
+  <label for="rate">Speaking speed</label><input type="range" id="rate" min="0.8" max="1.4" step="0.05" value="1">
+  <label for="depth">Tutor brain</label>
+  <select id="depth"></select>
+  <div id="localBrain" class="hide">
+    <label for="brainModel">Voice model id</label><input type="text" id="brainModel">
+  </div>
+  <div id="liveOpts" class="hide">
+    <label for="teachBrain">Who does the teaching and thinking (the voice is always GPT-Live)</label><select id="teachBrain"><option value="openai">OpenAI GPT-6.2 (uses OpenAI credits)</option><option value="claude">Claude (uses your Anthropic API key; OpenAI only does the talking)</option></select>
+    <div id="claudeOpts"><label for="claudeModel">Claude model</label><input type="text" id="claudeModel" list="anText"><datalist id="anText"><option>claude-opus-5-5</option><option>claude-sonnet-5-5</option><option>claude-fable-5-2</option></datalist>
+    <label for="claudeEffort">Claude teaching effort (hard questions always use your deep-thinking effort)</label><select id="claudeEffort"><option>low</option><option>medium</option><option>high</option><option>xhigh</option></select></div>
+    <label for="backend">Everyday reasoning model</label><input type="text" id="backend" list="oaText"><datalist id="oaText"><option>gpt-6.2-sol</option><option>gpt-6.2-astra</option></datalist>
+    <label for="backendEffort">Everyday reasoning effort</label><select id="backendEffort"><option>low</option><option>medium</option><option>high</option></select>
+    <label for="deepModel">Deep-thinking model (proofs, hard derivations, your misconceptions)</label><input type="text" id="deepModel" list="oaText">
+    <label for="deepEffort">Deep-thinking effort</label><select id="deepEffort"><option>medium</option><option>high</option><option>xhigh</option><option>max</option></select>
+    <label><input type="checkbox" id="autoDeep" style="width:auto"> Let the tutor call deep thinking on its own when a question needs it</label>
+    <label for="idleS">Voice standby after this many silent seconds (5 to 60)</label><input type="text" id="idleS" inputmode="numeric">
+    <label for="endMin">End the call after this many minutes of silence (0 = never)</label><input type="text" id="endMin" inputmode="numeric">
+  </div>
+  <div id="capOpts" class="hide">
+    <label for="capSession">Spending limit per lesson, USD (resets when you press New lesson)</label><input type="text" id="capSession" inputmode="decimal">
+    <label for="capMonth">Spending limit per month, USD</label><input type="text" id="capMonth" inputmode="decimal">
+  </div>
+  <div id="keys" class="hide">
+    <label for="oaKey">OpenAI API key</label><input type="password" id="oaKey" autocomplete="off" placeholder="sk-...">
+    <button type="button" id="updBtn" class="hide" style="margin:10px 0 4px">Change automatic-update token</button>
+    <label for="anKey">Anthropic API key (only for the Claude API brain)</label><input type="password" id="anKey" autocomplete="off" placeholder="sk-ant-...">
+    <div class="note">Keys stay in this browser only and go straight to OpenAI or Anthropic.</div>
+  </div>
+  <label><input type="checkbox" id="autoSend" checked style="width:auto"> Send automatically when I pause talking</label>
+  <div class="row"><button id="setClose" class="primary">Done</button></div>
+</dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js"></script>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/roughjs@4.6.6/bundled/rough.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/12.4.2/math.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {get(k, d){try{const v = localStorage.getItem('tutor.' + k); return v == null ? d : JSON.parse(v)}catch{return d}}, set(k, v){try{localStorage.setItem('tutor.' + k, JSON.stringify(v))}catch{}}};
+const HOSTED = !!window.claude;
+
+/* ---------- settings ---------- */
+const S = Object.assign({engine: HOSTED ? 'claude' : 'openai', vName: '', oaVoice: 'marin', oaTts: 'gpt-4o-mini-tts', rate: 1, depth: HOSTED ? 'default' : 'live', brainModel: '', autoSend: true, oaKey: '', anKey: '', backend: 'gpt-6.2-sol', backendEffort: 'medium', deepModel: 'gpt-6.2-astra', deepEffort: 'high', autoDeep: true, teachBrain: 'openai', claudeModel: 'claude-opus-5-5', claudeEffort: 'medium', idleS: 20, endMin: 5, capSession: 5, capMonth: 60}, store.get('settings', {}));
+if (HOSTED && !['claude','browser','silent'].includes(S.engine)) S.engine = 'claude';
+if (HOSTED && !['default','complex','quick'].includes(S.depth)) S.depth = 'default';
+if (!HOSTED && ['default','complex','quick'].includes(S.depth)) S.depth = 'live';
+if (!HOSTED && !S._v2) {S._v2 = true; S.depth = 'live'; S.brainModel = ''; if (!S.oaVoice || S.oaVoice === 'marin') S.oaVoice = 'cedar'}
+const saveS = () => store.set('settings', S);
+const defModel = () => S.depth === 'anthropic' ? 'claude-opus-5-5' : S.depth === 'realtime' ? 'gpt-realtime-2.1' : S.depth === 'live' ? 'gpt-live-1.1' : 'gpt-6.2-sol';
+
+const engines = HOSTED
+  ? [['claude','Claude voice (on your Claude plan)'],['browser','Browser voice (free, robotic)'],['silent','No voice, text only'],['openai-off','OpenAI voice: open the downloaded copy']]
+  : [['openai','OpenAI voice (your API key)'],['browser','Browser voice (free, robotic)'],['silent','No voice, text only']];
+const brains = HOSTED
+  ? [['default','Claude, balanced (recommended)'],['complex','Claude, deepest reasoning (slower)'],['quick','Claude, fastest replies']]
+  : [['live','GPT-Live 1.1 voice + GPT-6.2 reasoning (closest to ChatGPT voice, recommended)'],['realtime','GPT-Realtime 2.1, one speech-to-speech model'],['openai','OpenAI text model + separate voice'],['anthropic','Claude via API + separate voice']];
+$('#vEngine').innerHTML = engines.map(([v,l]) => `<option value="${v}">${esc(l)}</option>`).join('');
+$('#depth').innerHTML = brains.map(([v,l]) => `<option value="${v}">${esc(l)}</option>`).join('');
+const syncSettingsUI = () => {
+  $('#vEngine').value = S.engine; $('#vName').value = S.vName; $('#oaVoice').value = S.oaVoice; $('#oaTts').value = S.oaTts;
+  $('#rate').value = S.rate; $('#depth').value = S.depth; $('#autoSend').checked = S.autoSend;
+  $('#oaKey').value = S.oaKey; $('#anKey').value = S.anKey;
+  ['backend','backendEffort','deepModel','deepEffort','teachBrain','claudeModel','claudeEffort','idleS','endMin','capSession','capMonth'].forEach(k => {const el = document.getElementById(k); if (el) el.value = S[k]}); $('#autoDeep').checked = !!S.autoDeep;
+  $('#liveOpts').classList.toggle('hide', HOSTED || S.depth !== 'live'); syncClaudeOpts();
+  ['label[for=vEngine]','#vEngine','#vNote','label[for=oaTts]','#oaTts','label[for=rate]','#rate'].forEach(q => document.querySelector(q)?.classList.toggle('hide', !HOSTED && RT_MODE())); $('#capOpts').classList.toggle('hide', HOSTED);
+  if (!S.brainModel) S.brainModel = defModel();
+  $('#brainModel').value = S.brainModel;
+  $('#claudeVoiceOpts').classList.toggle('hide', S.engine !== 'claude');
+  $('#oaVoiceOpts').classList.toggle('hide', S.engine !== 'openai' && !RT_MODE());
+  $('#localBrain').classList.toggle('hide', HOSTED);
+  $('#keys').classList.toggle('hide', HOSTED);
+  $('#vNote').textContent = S.engine === 'openai-off'
+    ? 'Claude pages cannot connect to OpenAI. Download this page (ask Claude for the local copy), open it in Chrome on your computer, and pick OpenAI voice there.'
+    : HOSTED ? 'Claude voice and the tutor both run on your Claude plan. Nothing else to set up.' : 'Local copy: OpenAI voice and either brain use your own API keys, billed by OpenAI or Anthropic.';
+};
+$('#updBtn').onclick = () => {location.hash = 'setup'; location.reload()};
+$('#setBtn').onclick = () => {$('#updBtn').classList.toggle('hide', typeof window.__loaderNote !== 'string'); syncSettingsUI(); $('#settings').showModal()};
+$('#setClose').onclick = () => $('#settings').close();
+$('#settings').addEventListener('change', e => {
+  const id = e.target.id;
+  if (id === 'vEngine') S.engine = e.target.value === 'openai-off' ? S.engine : e.target.value;
+  if (id === 'vEngine' && e.target.value === 'openai-off') {syncSettingsUI(); $('#vEngine').value = 'openai-off'; $('#vNote').textContent = 'Claude pages cannot connect to OpenAI. Open the downloaded copy of this tutor in Chrome on your computer and choose OpenAI voice there.'; return}
+  if (id === 'vName') S.vName = e.target.value;
+  if (id === 'oaVoice') {S.oaVoice = e.target.value.trim(); if (rt?.open) {rt.close(); log('t', 'Voice changed. Start talking again to reconnect with the new voice.')}}
+  if (id === 'oaTts') S.oaTts = e.target.value.trim();
+  if (id === 'rate') {S.rate = +e.target.value; voice.setRate?.(S.rate)}
+  if (id === 'depth') {S.depth = e.target.value; if (!HOSTED) S.brainModel = defModel(); if (rt) rt.close()}
+  if (id === 'brainModel') S.brainModel = e.target.value.trim();
+  if (id === 'autoSend') S.autoSend = e.target.checked;
+  if (['backend','deepModel','backendEffort','deepEffort','teachBrain','claudeModel','claudeEffort'].includes(id)) {S[id] = e.target.value.trim(); syncClaudeOpts(); if (rt?.open && rt.updateBackend) rt.updateBackend()}
+  if (['idleS','endMin','capSession','capMonth'].includes(id)) S[id] = +e.target.value || 0;
+  if (id === 'autoDeep') S.autoDeep = e.target.checked;
+  if (id === 'oaKey') S.oaKey = e.target.value.trim();
+  if (id === 'anKey') S.anKey = e.target.value.trim();
+  saveS(); syncSettingsUI(); if (id === 'vEngine' || id === 'oaKey' || id === 'oaVoice' || id === 'oaTts') {voice.stop(); voice = makeVoice()}
+});
+
+/* ---------- status / log ---------- */
+const setStatus = (txt, cls = '') => {const s = $('#status'); s.textContent = txt; s.className = cls};
+const log = (who, text) => {const d = document.createElement('div'); d.className = 'msg ' + who; d.textContent = text; $('#log').append(d); $('#log').scrollTop = 1e9; saveSoon(); return d};
+
+/* ---------- stats functions for plots ---------- */
+const lg = z => {const g = [676.5203681218851,-1259.1392167224028,771.32342877765313,-176.61502916214059,12.507343278686905,-0.13857109526572012,9.9843695780195716e-6,1.5056327351493116e-7]; if (z < 0.5) return Math.log(Math.PI / Math.abs(Math.sin(Math.PI * z))) - lg(1 - z); z -= 1; let x = 0.99999999999980993; for (let i = 0; i < 8; i++) x += g[i] / (z + i + 1); const t = z + 7.5; return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(x)};
+const erf = x => {const s = Math.sign(x); x = Math.abs(x); const t = 1 / (1 + 0.3275911 * x); return s * (1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x))};
+const fns = {
+  normpdf: (x, m = 0, s = 1) => Math.exp(-((x - m) ** 2) / (2 * s * s)) / (s * Math.sqrt(2 * Math.PI)),
+  normcdf: (x, m = 0, s = 1) => 0.5 * (1 + erf((x - m) / (s * Math.SQRT2))),
+  tpdf: (x, v) => Math.exp(lg((v + 1) / 2) - lg(v / 2) - 0.5 * Math.log(v * Math.PI) - ((v + 1) / 2) * Math.log(1 + x * x / v)),
+  chi2pdf: (x, k) => x <= 0 ? 0 : Math.exp((k / 2 - 1) * Math.log(x) - x / 2 - (k / 2) * Math.log(2) - lg(k / 2)),
+  fpdf: (x, a, b) => x <= 0 ? 0 : Math.exp(0.5 * (a * Math.log(a * x) + b * Math.log(b) - (a + b) * Math.log(a * x + b)) - Math.log(x) - (lg(a / 2) + lg(b / 2) - lg((a + b) / 2))),
+  logistic: x => 1 / (1 + Math.exp(-x)),
+  ind: c => c ? 1 : 0
+};
+try {math.import(fns, {override: true})} catch {}
+const compile = expr => {try {const c = math.compile(String(expr)); return sc => {try {const v = c.evaluate(sc); return typeof v === 'number' ? v : (typeof v === 'boolean' ? +v : NaN)} catch {return NaN}}} catch {return () => NaN}};
+const num = (v, sc) => typeof v === 'number' ? v : compile(v)(sc);
+const rng = seed => {let a = seed >>> 0 || 7; return () => {a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296}};
+
+/* ---------- board ---------- */
+const board = $('#board');
+let pages = [$('#p0')], cur = 0, buildPage = $('#p0');
+const showPage = i => {cur = Math.max(0, Math.min(pages.length - 1, i)); pages.forEach((p, j) => p.classList.toggle('on', j === cur)); $('#pinfo').textContent = `Board ${cur + 1} of ${pages.length}`; board.scrollTop = 0; setTimeout(() => pages[cur].querySelectorAll('.pl').forEach(el => {try {Plotly.Plots.resize(el)} catch {}}), 30)};
+$('#prevP').onclick = () => showPage(cur - 1);
+$('#nextP').onclick = () => showPage(cur + 1);
+const newPage = () => {const p = document.createElement('div'); p.className = 'page'; board.insertBefore(p, $('#askbar')); pages.push(p); buildPage = p; return p};
+const COLORS = {blue: '#1f5fbf', red: '#d23b2a', green: '#1f8a4c', black: '#1d232b', orange: '#c76a12', purple: '#6b3fa0'};
+const palette = ['#1f5fbf', '#d23b2a', '#1f8a4c', '#c76a12', '#6b3fa0', '#1d232b'];
+
+function renderItemRaw(b) {
+  const t = b.t;
+  if (t === 'clear') {const p = newPage(); if (b.title) return renderItem({t: 'title', text: b.title}); return null}
+  if (buildPage.id === 'p0') newPage();
+  const el = document.createElement('div');
+  el.className = 'item b-' + t;
+  if (t === 'title') el.textContent = b.text;
+  else if (t === 'text') {el.textContent = b.text; if (COLORS[b.color]) el.classList.add(b.color)}
+  else if (t === 'box') el.textContent = b.text;
+  else if (t === 'eq') {
+    const m = document.createElement('div');
+    try {katex.render(String(b.tex || ''), m, {displayMode: true, throwOnError: false, trust: false, strict: 'ignore'})} catch {m.textContent = b.tex}
+    el.append(m);
+    if (b.label) {const l = document.createElement('div'); l.className = 'lab'; l.textContent = '↑ ' + b.label; el.append(l)}
+  }
+  else if (t === 'table') {
+    const tb = document.createElement('table');
+    const hr = tb.insertRow(); (b.head || []).forEach(h => {const th = document.createElement('th'); th.textContent = h; hr.append(th)});
+    (b.rows || []).forEach(r => {const tr = tb.insertRow(); r.forEach(c => {tr.insertCell().textContent = c})});
+    el.append(tb);
+  }
+  else if (t === 'py' || t === 'r') buildCode(el, b, t);
+  else if (t === 'chart') {if (b.title) {const h = document.createElement('div'); h.className = 'ttl'; h.textContent = b.title; el.append(h)} const pl = document.createElement('div'); pl.className = 'pl'; el.append(pl); el.classList.add('b-plot')}
+  else if (t === 'plot') buildPlot(el, b);
+  else if (t === 'dag') buildDag(el, b);
+  else {el.className = 'item b-text'; el.textContent = b.text || ''}
+  buildPage.append(el);
+  if (t === 'plot') drawPlot(el, b);
+  if (t === 'chart') drawChart(el, b);
+  return el;
+}
+
+const CHART_TYPES = new Set(['scatter', 'bar', 'histogram', 'box', 'violin', 'heatmap', 'contour', 'surface', 'scatter3d', 'histogram2dcontour', 'pie', 'funnel', 'waterfall']);
+const clean = v => typeof v === 'string' ? esc(v) : Array.isArray(v) ? v.map(clean) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k]) => !/^(on|href|url|link|template)/i.test(k)).map(([k, x]) => [k, clean(x)])) : v;
+function drawChart(el, b) {
+  const pl = el.querySelector('.pl');
+  const data = (Array.isArray(b.data) ? b.data : []).filter(d => CHART_TYPES.has(d?.type || 'scatter')).map(clean).map((d, i) => d.marker?.color || d.line?.color || d.colorscale ? d : {...d, marker: {...(d.marker || {}), color: palette[i % 6]}});
+  if (data.some(d => /surface|3d/.test(d.type))) pl.style.height = '420px';
+  const lay = clean(b.layout || {});
+  const layout = {margin: {l: 52, r: 16, t: 24, b: 48}, paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)', font: {family: 'Kalam, cursive', size: 15, color: '#1d232b'}, legend: {orientation: 'h', y: -0.2}, bargap: 0.05, ...lay};
+  try {Plotly.react(pl, data, layout, {displayModeBar: false, responsive: true})} catch {pl.textContent = 'Chart could not be drawn.'}
+}
+
+/* ---------- Python (Pyodide) and R (webR, local copy only) ---------- */
+let pyP = null, rP = null, codeOutputs = [];
+const R_OK = !HOSTED;
+function loadPy() {
+  if (pyP) return pyP;
+  pyP = new Promise((res, rej) => {const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/pyodide/v0.28.3/full/pyodide.js'; s.onload = res; s.onerror = rej; document.head.append(s)})
+    .then(() => loadPyodide({indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.28.3/full/'}))
+    .then(async py => {await py.loadPackage(['numpy', 'matplotlib']); await py.runPythonAsync(`
+import sys, io, base64, matplotlib
+matplotlib.use('agg')
+import matplotlib.pyplot as plt
+plt.rcParams.update({'figure.figsize':(7,4),'figure.dpi':110,'font.size':12,'axes.spines.top':False,'axes.spines.right':False,'axes.prop_cycle':matplotlib.cycler(color=['#1f5fbf','#d23b2a','#1f8a4c','#c76a12','#6b3fa0','#1d232b'])})
+_figs=[]
+def _show(*a,**k):
+    for n in plt.get_fignums():
+        f=plt.figure(n); b=io.BytesIO(); f.savefig(b,format='png',bbox_inches='tight'); _figs.append(base64.b64encode(b.getvalue()).decode())
+    plt.close('all')
+plt.show=_show
+`); return py});
+  pyP.catch(() => {pyP = null});
+  return pyP;
+}
+function loadR() {
+  if (rP) return rP;
+  rP = import('https://webr.r-wasm.org/v0.6.1/webr.mjs').then(async m => {const w = new m.WebR(); await w.init(); return w});
+  rP.catch(() => {rP = null});
+  return rP;
+}
+let codeQueue = Promise.resolve();
+function buildCode(el, b, lang) {
+  if (b.title) {const h = document.createElement('div'); h.className = 'ttl'; h.style.fontSize = '20px'; h.style.fontWeight = '700'; h.textContent = b.title; el.append(h)}
+  const det = document.createElement('details'); const sum = document.createElement('summary'); sum.textContent = (lang === 'py' ? 'Python' : 'R') + ' code'; sum.style.cssText = 'font:13px Inter,sans-serif;color:#5b6875;cursor:pointer';
+  const pre = document.createElement('pre'); pre.style.cssText = 'background:#f3f5f7;border-radius:8px;padding:10px;font:13px/1.45 ui-monospace,Menlo,monospace;overflow:auto;color:#14202b'; pre.textContent = b.code || '';
+  det.append(sum, pre); if (b.showCode) det.open = true;
+  const out = document.createElement('div'); out.style.cssText = 'font:13px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;color:#14202b;margin-top:6px'; out.textContent = lang === 'py' ? 'Running Python…' : 'Running R…';
+  el.append(det, out);
+  const code = String(b.code || '');
+  codeQueue = codeQueue.then(() => lang === 'py' ? runPy(code, out) : runR(code, out)).catch(() => {});
+  el._done = codeQueue.then(() => out.textContent);
+}
+const addImg = (out, src) => {const im = document.createElement('img'); im.src = src; im.alt = 'Figure'; im.style.cssText = 'max-width:100%;display:block;margin-top:6px'; out.append(im)};
+async function runPy(code, out) {
+  if (!pyP) out.textContent = 'Loading Python (first time takes 10 to 30 seconds)…';
+  let py; try {py = await loadPy()} catch {out.textContent = 'Python could not load here.'; codeOutputs.push('Python failed to load in this browser. Do not use py blocks again; use plot and chart items instead.'); return}
+  let text = '';
+  py.setStdout({batched: s => text += s + '\n'}); py.setStderr({batched: s => text += s + '\n'});
+  try {for (const d of dataFiles) if (!d.written) {const pth = '/data/' + d.name; py.FS.mkdirTree(pth.slice(0, pth.lastIndexOf('/'))); py.FS.writeFile(pth, new Uint8Array(await d.file.arrayBuffer())); d.written = true} await py.loadPackagesFromImports(code); out.textContent = 'Running…'; await py.runPythonAsync('_figs.clear()'); const r = await py.runPythonAsync(code); if (r !== undefined && r !== null && !text) text = String(r); await py.runPythonAsync('_show()')}
+  catch (e) {text += '\n' + String(e.message || e).split('\n').slice(-4).join('\n')}
+  out.textContent = text.trim().slice(0, 6000);
+  const figs = py.globals.get('_figs').toJs(); figs.forEach(f => addImg(out, 'data:image/png;base64,' + f));
+  codeOutputs.push(`Python output:\n${text.trim().slice(0, 2500)}${figs.length ? `\n(${figs.length} figure(s) shown on the board)` : ''}`);
+}
+async function runR(code, out) {
+  if (!R_OK) {out.textContent = 'R runs only in the downloaded copy.'; return}
+  if (!rP) out.textContent = 'Loading R (first time takes 20 to 60 seconds)…';
+  let w; try {w = await loadR()} catch {out.textContent = 'R could not load. Check your internet connection.'; return}
+  const sh = await new w.Shelter(); let text = '', n = 0; const imgs = [];
+  try {const cap = await sh.captureR(code, {withAutoprint: true, captureGraphics: {width: 720, height: 420}}); text = cap.output.map(o => o.data).join('\n');
+    (cap.images || []).forEach(img => {const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; c.getContext('2d').drawImage(img, 0, 0); imgs.push(c.toDataURL('image/png')); n++})}
+  catch (e) {text += '\n' + String(e.message || e)}
+  finally {try {sh.purge()} catch {}}
+  out.textContent = text.trim().slice(0, 6000) || (n ? '' : '(no output)');
+  imgs.forEach(src => addImg(out, src));
+  codeOutputs.push(`R output:\n${text.trim().slice(0, 2500)}${n ? `\n(${n} figure(s) shown)` : ''}`);
+}
+
+function buildPlot(el, b) {
+  if (b.title) {const h = document.createElement('div'); h.className = 'ttl'; h.textContent = b.title; el.append(h)}
+  const pl = document.createElement('div'); pl.className = 'pl'; el.append(pl);
+  const sl = b.sliders || [];
+  el._scope = {};
+  sl.forEach(s => {el._scope[s.name] = +s.value || 0});
+  if (sl.length) {
+    const w = document.createElement('div'); w.className = 'sliders';
+    sl.forEach(s => {
+      const lab = document.createElement('label'); const span = document.createElement('span'); const out = document.createElement('b');
+      span.textContent = (s.label || s.name) + ' '; out.textContent = el._scope[s.name];
+      const r = document.createElement('input'); r.type = 'range'; r.min = s.min ?? 0; r.max = s.max ?? 1; r.step = s.step ?? ((r.max - r.min) / 100); r.value = el._scope[s.name];
+      r.oninput = () => {el._scope[s.name] = +r.value; out.textContent = (+r.value).toFixed(2).replace(/\.?0+$/, ''); drawPlot(el, b)};
+      lab.append(span, r, out); w.append(lab);
+    });
+    el.append(w);
+  }
+}
+function drawPlot(el, b) {
+  const pl = el.querySelector('.pl'), sc0 = el._scope || {};
+  const [x0, x1] = Array.isArray(b.x) && b.x.length === 2 ? b.x.map(v => num(v, sc0)) : [-4, 4];
+  const N = 240, xs = Array.from({length: N}, (_, i) => x0 + (x1 - x0) * i / (N - 1));
+  const traces = [];
+  const ev = (f, x) => f({...sc0, x});
+  (b.fns || []).forEach((f, i) => {
+    const c = compile(f.f || f.expr); const col = COLORS[f.color] || palette[i % 6];
+    traces.push({x: xs, y: xs.map(x => ev(c, x)), mode: 'lines', name: esc(f.label || f.f || ''), line: {color: col, width: 3, dash: f.dashed ? 'dash' : 'solid'}});
+  });
+  (b.shade || []).forEach(s => {
+    const f = b.fns?.[s.fn || 0]; if (!f) return; const c = compile(f.f || f.expr);
+    const a = num(s.from, sc0), z = num(s.to, sc0); const xx = xs.filter(x => x >= Math.min(a, z) && x <= Math.max(a, z));
+    if (!xx.length) return;
+    traces.push({x: [xx[0], ...xx, xx[xx.length - 1]], y: [0, ...xx.map(x => ev(c, x)), 0], fill: 'toself', mode: 'none', fillcolor: (COLORS[s.color] || '#d23b2a') + '55', name: esc(s.label || 'area'), hoverinfo: 'skip'});
+  });
+  (b.scatter || []).forEach((s, i) => {
+    const r = rng(s.seed || 11 + i), n = Math.min(+s.n || 60, 400); const fy = compile(s.y || '0'), fsd = compile(s.sd ?? '1');
+    const [a, z] = Array.isArray(s.x) ? s.x.map(v => num(v, sc0)) : [x0, x1];
+    const px = [], py = [];
+    for (let k = 0; k < n; k++) {const x = a + (z - a) * r(); const u1 = Math.max(r(), 1e-9), u2 = r(); const e = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2); px.push(x); py.push(ev(fy, x) + ev(fsd, x) * e)}
+    const col = COLORS[s.color] || palette[(i + 1) % 6];
+    traces.push({x: px, y: py, mode: 'markers', name: esc(s.label || 'data'), marker: {color: col, size: 7, opacity: .75}});
+    if (s.fit) {const mx = px.reduce((p, v) => p + v, 0) / n, my = py.reduce((p, v) => p + v, 0) / n; let sxy = 0, sxx = 0; px.forEach((x, k) => {sxy += (x - mx) * (py[k] - my); sxx += (x - mx) ** 2}); const b1 = sxy / sxx, b0 = my - b1 * mx;
+      traces.push({x: [a, z], y: [b0 + b1 * a, b0 + b1 * z], mode: 'lines', name: esc(`OLS fit, slope ${b1.toFixed(2)}`), line: {color: col, width: 3, dash: 'dot'}})}
+  });
+  (b.points || []).forEach((p, i) => traces.push({x: p.x, y: p.y, mode: p.mode || 'lines+markers', name: esc(p.label || ''), line: {color: COLORS[p.color] || palette[(i + 2) % 6], width: 3, dash: p.dashed ? 'dash' : 'solid'}, marker: {size: 9}}));
+  const shapes = [], ann = [];
+  (b.vlines || []).forEach(v => {const x = num(v.x, sc0); shapes.push({type: 'line', x0: x, x1: x, yref: 'paper', y0: 0, y1: 1, line: {color: COLORS[v.color] || '#d23b2a', width: 2, dash: 'dash'}}); if (v.label) ann.push({x, yref: 'paper', y: 1.02, text: esc(v.label), showarrow: false, font: {color: COLORS[v.color] || '#d23b2a', size: 14}})});
+  (b.hlines || []).forEach(v => {const y = num(v.y, sc0); shapes.push({type: 'line', y0: y, y1: y, xref: 'paper', x0: 0, x1: 1, line: {color: COLORS[v.color] || '#555', width: 2, dash: 'dot'}}); if (v.label) ann.push({y, xref: 'paper', x: 1, xanchor: 'right', yanchor: 'bottom', text: esc(v.label), showarrow: false})});
+  const layout = {margin: {l: 48, r: 12, t: 26, b: 44}, paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)', font: {family: 'Kalam, cursive', size: 15, color: '#1d232b'}, showlegend: traces.length > 1, legend: {orientation: 'h', y: -0.2}, xaxis: {title: {text: esc(b.xlabel || '')}, zeroline: false, gridcolor: '#e3e6e9'}, yaxis: {title: {text: esc(b.ylabel || '')}, gridcolor: '#e3e6e9', range: Array.isArray(b.y) ? b.y : undefined}, shapes, annotations: ann};
+  try {Plotly.react(pl, traces, layout, {displayModeBar: false, responsive: true})} catch (e) {pl.textContent = 'Plot could not be drawn.'}
+}
+
+function buildDag(el, b) {
+  if (b.title) {const h = document.createElement('div'); h.className = 'ttl'; h.textContent = b.title; el.append(h)}
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); el.append(svg);
+  const nodes = (b.nodes || []).slice(0, 14), edges = (b.edges || []).filter(e => nodes.some(n => n.id === e.from) && nodes.some(n => n.id === e.to));
+  const layer = {}; nodes.forEach(n => layer[n.id] = 0);
+  for (let it = 0; it < nodes.length; it++) edges.forEach(e => {if (e.from !== e.to && layer[e.to] < layer[e.from] + 1 && layer[e.from] < nodes.length) layer[e.to] = layer[e.from] + 1});
+  nodes.forEach(n => {if (Number.isFinite(n.layer)) layer[n.id] = n.layer});
+  const L = Math.max(0, ...Object.values(layer)) + 1, cols = Array.from({length: L}, () => []);
+  nodes.forEach(n => cols[layer[n.id]].push(n));
+  const W = Math.max(320, (board.clientWidth || 700) - 70), rows = Math.max(...cols.map(c => c.length)), H = Math.max(140, rows * 96 + 30);
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.style.height = H + 'px';
+  const bw = Math.min(170, W / L - 40), bh = 54, pos = {};
+  cols.forEach((c, i) => c.forEach((n, j) => {pos[n.id] = {x: (W / L) * (i + 0.5), y: (H / c.length) * (j + 0.5)}}));
+  const rc = rough.svg(svg);
+  const clip = (p, q) => {const dx = q.x - p.x, dy = q.y - p.y; const s = Math.min(Math.abs((bw / 2 + 6) / (dx || 1e-9)), Math.abs((bh / 2 + 6) / (dy || 1e-9))); return {x: p.x + dx * s, y: p.y + dy * s}};
+  edges.forEach((e, k) => {
+    const p = pos[e.from], q = pos[e.to]; const col = COLORS[e.color] || '#1d232b';
+    const a = clip(p, q), z = clip(q, p);
+    const bend = Math.abs(layer[e.from] - layer[e.to]) !== 1 || e.curve;
+    const opt = {stroke: col, strokeWidth: 2.2, roughness: 1.1, strokeLineDash: e.dashed ? [8, 6] : undefined, seed: k + 3};
+    let ang;
+    if (bend) {const mx = (a.x + z.x) / 2 + (z.y - a.y) * 0.25, my = (a.y + z.y) / 2 - (z.x - a.x) * 0.25 - 30; svg.append(rc.curve([[a.x, a.y], [mx, my], [z.x, z.y]], opt)); ang = Math.atan2(z.y - my, z.x - mx)}
+    else {svg.append(rc.line(a.x, a.y, z.x, z.y, opt)); ang = Math.atan2(z.y - a.y, z.x - a.x)}
+    [0.45, -0.45].forEach(d => svg.append(rc.line(z.x, z.y, z.x - 14 * Math.cos(ang + d), z.y - 14 * Math.sin(ang + d), {...opt, strokeLineDash: undefined})));
+    if (e.label) {const tx = document.createElementNS(svg.namespaceURI, 'text'); tx.setAttribute('x', (a.x + z.x) / 2); tx.setAttribute('y', (a.y + z.y) / 2 - (bend ? 34 : 8)); tx.setAttribute('text-anchor', 'middle'); tx.setAttribute('fill', col); tx.setAttribute('font-size', '16'); tx.setAttribute('font-family', 'Kalam, cursive'); tx.textContent = e.label; svg.append(tx)}
+  });
+  nodes.forEach((n, k) => {
+    const p = pos[n.id]; const col = COLORS[n.color] || '#1f5fbf';
+    const shape = n.unobserved ? rc.ellipse(p.x, p.y, bw, bh, {stroke: col, strokeWidth: 2.2, roughness: 1.3, strokeLineDash: [6, 5], seed: 40 + k}) : rc.rectangle(p.x - bw / 2, p.y - bh / 2, bw, bh, {stroke: col, strokeWidth: 2.4, roughness: 1.3, fill: '#ffffff', fillStyle: 'solid', seed: 40 + k});
+    svg.append(shape);
+    const tx = document.createElementNS(svg.namespaceURI, 'text'); tx.setAttribute('x', p.x); tx.setAttribute('y', p.y + 6); tx.setAttribute('text-anchor', 'middle'); tx.setAttribute('fill', col); tx.setAttribute('font-size', '18'); tx.setAttribute('font-weight', '700'); tx.setAttribute('font-family', 'Kalam, cursive'); tx.textContent = String(n.label || n.id).slice(0, 22); svg.append(tx);
+  });
+}
+
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let INSTANT = false, boardRec = [];
+function renderItem(b) {
+  if (!b || typeof b !== 'object') return null;
+  if (b.t === 'clear') {boardRec.push({b: {t: 'clear'}}); const el = renderItemRaw({t: 'clear'}); saveSoon(); return b.title ? renderItem({t: 'title', text: b.title}) : el}
+  const el = renderItemRaw(b); if (el) boardRec.push({b, el}); saveSoon(); return el;
+}
+let curLineText = '';
+function follow(el) {const top = el.offsetTop + el.offsetHeight - board.clientHeight + 60; if (top > board.scrollTop) board.scrollTo({top, behavior: 'smooth'})}
+/* Write an item onto the board over `secs` seconds, like a hand with a marker. */
+function writeIn(el, secs) {
+  if (!el || el._written || !el.isConnected) return; el._written = true;
+  const pi = pages.indexOf(el.parentElement); if (pi >= 0 && pi !== cur) showPage(pi);
+  el.classList.add('show');
+  if (REDUCED || INSTANT) {el.classList.add('done'); return}
+  const kind = [...el.classList].find(c => c.startsWith('b-'));
+  if (['b-title', 'b-text', 'b-box', 'b-table'].includes(kind)) return handwrite(el, secs);
+  if (kind === 'b-eq') {
+    const lab = el.querySelector('.lab'); if (lab) lab.style.visibility = 'hidden';
+    const m = el.firstElementChild; const d = Math.min(Math.max(secs * 0.75, 1.2), 6);
+    m.animate([{clipPath: 'inset(-10% 100% -10% 0)'}, {clipPath: 'inset(-10% 0 -10% 0)'}], {duration: d * 1000, easing: 'linear', fill: 'both'});
+    if (lab) setTimeout(() => {lab.style.visibility = ''; handwrite(lab, Math.max(0.6, secs - d))}, d * 1000);
+    tickFollow(el, d); return;
+  }
+  if (kind === 'b-dag') return drawSvg(el, secs);
+  if (kind === 'b-plot') {try {Plotly.Plots.resize(el.querySelector('.pl'))} catch {}}
+  const d = Math.min(Math.max(secs * 0.8, 1.2), 6);
+  el.animate([{clipPath: 'inset(0 100% 0 0)'}, {clipPath: 'inset(0 0 0 0)'}], {duration: d * 1000, easing: 'ease-in-out', fill: 'both'});
+  tickFollow(el, d);
+}
+function tickFollow(el, d) {follow(el); setTimeout(() => follow(el), d * 500)}
+function handwrite(el, secs) {
+  const nodes = []; const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n; while ((n = tw.nextNode())) if (n.nodeValue.trim()) nodes.push(n);
+  const spans = [];
+  nodes.forEach(t => {const frag = document.createDocumentFragment(); for (const ch of t.nodeValue) {const sp = document.createElement('span'); sp.className = 'ch'; sp.textContent = ch; frag.append(sp); spans.push(sp)} t.replaceWith(frag)});
+  if (!spans.length) return;
+  const tip = document.createElement('span'); tip.className = 'tip';
+  const total = Math.min(Math.max(spans.length / 16, 0.8), Math.max(secs, 1.2)) * 1000, t0 = performance.now(); let shown = 0;
+  const step = now => {
+    if (!el.isConnected) return;
+    const k = Math.min(spans.length, Math.ceil(spans.length * Math.min(1, (now - t0) / total)));
+    for (; shown < k; shown++) spans[shown].classList.add('on');
+    if (shown < spans.length) {spans[shown - 1]?.after(tip); if (shown % 12 === 0) follow(el); requestAnimationFrame(step)} else {tip.remove(); follow(el)}
+  };
+  requestAnimationFrame(step);
+}
+function drawSvg(el, secs) {
+  const svg = el.querySelector('svg'); if (!svg) return;
+  const groups = [...svg.children]; const d = Math.min(Math.max(secs * 0.85, 1.5), 7) * 1000, per = d / Math.max(1, groups.length);
+  groups.forEach((g, i) => {
+    const paths = g.tagName === 'text' ? [] : [...g.querySelectorAll('path')];
+    if (g.tagName === 'text') {g.animate([{opacity: 0}, {opacity: 1}], {duration: per, delay: i * per, fill: 'both'}); return}
+    paths.forEach(pth => {
+      let len = 300; try {len = pth.getTotalLength() || 300} catch {}
+      const filled = pth.getAttribute('fill') && pth.getAttribute('fill') !== 'none';
+      if (filled) {pth.animate([{opacity: 0}, {opacity: 1}], {duration: per, delay: i * per, fill: 'both'}); return}
+      pth.style.strokeDasharray = len; pth.animate([{strokeDashoffset: len}, {strokeDashoffset: 0}], {duration: per * 1.1, delay: i * per, easing: 'ease-out', fill: 'both'});
+    });
+  });
+  tickFollow(el, d / 1000);
+}
+const reveal = (el, words) => writeIn(el, speechSecs(words));
+
+/* ---------- voices ---------- */
+const lineHandlers = {start: () => {}, idle: () => {}};
+let tts = null, dict = null, sample = null; const dictCb = {}; let ttsWired = false;
+function claudeVoice() {
+  let speaking = false;
+  if (tts && !ttsWired) {ttsWired = true;
+    tts.onLine(({id}) => lineHandlers.start(id));
+    tts.onState(({state}) => {if (state === 'speaking') {setStatus('Speaking. Press Space to cut in', 'speak')} if (state === 'idle') {speaking = false; lineHandlers.idle()}});
+  }
+  return {
+    name: 'claude',
+    add(text, id) {if (!tts) return false; const line = {text: text.slice(0, 1900), id: String(id)}; if (S.vName) line.voice = S.vName; tts.add([line]).catch(() => {}); return true},
+    stop() {try {tts?.stop()} catch {}},
+    setRate(r) {try {tts?.setRate(r)} catch {}}
+  };
+}
+function browserVoice() {
+  const ss = window.speechSynthesis; let pending = 0;
+  return {
+    name: 'browser',
+    add(text, id) {if (!ss) return false; const u = new SpeechSynthesisUtterance(text); u.rate = S.rate; pending++; u.onstart = () => {setStatus('Speaking', 'speak'); lineHandlers.start(String(id))}; u.onend = u.onerror = () => {if (--pending <= 0) {pending = 0; lineHandlers.idle()}}; ss.speak(u); return true},
+    stop() {pending = 0; try {ss?.cancel()} catch {}},
+    setRate() {}
+  };
+}
+function silentVoice() {
+  let q = [], busy = false, timer = 0;
+  const next = () => {if (!q.length) {busy = false; lineHandlers.idle(); return} busy = true; const {text, id} = q.shift(); lineHandlers.start(String(id)); timer = setTimeout(next, Math.max(900, text.split(/\s+/).length * 260 / S.rate))};
+  return {name: 'silent', add(text, id) {q.push({text, id}); if (!busy) next(); return true}, stop() {q = []; clearTimeout(timer); busy = false}, setRate() {}};
+}
+function openaiVoice() {
+  let q = [], playing = null, gen = 0; const audio = new Audio();
+  const fetchAudio = text => fetch('https://api.openai.com/v1/audio/speech', {method: 'POST', headers: {'Authorization': 'Bearer ' + S.oaKey, 'Content-Type': 'application/json'}, body: JSON.stringify({model: S.oaTts || 'gpt-4o-mini-tts', voice: S.oaVoice || 'coral', input: text, speed: S.rate, instructions: 'Speak like a warm, energetic private tutor explaining at a whiteboard. Natural pace, clear emphasis on key terms.'})}).then(r => {if (!r.ok) throw new Error('OpenAI voice error ' + r.status); return r.blob()});
+  const next = async () => {
+    const my = gen;
+    if (!q.length) {playing = null; lineHandlers.idle(); return}
+    playing = q.shift();
+    try {const blob = await playing.audio; if (my !== gen) return; audio.src = URL.createObjectURL(blob); audio.playbackRate = 1; await audio.play(); setStatus('Speaking', 'speak'); lineHandlers.start(String(playing.id))}
+    catch (e) {if (my !== gen) return; log('e', String(e.message || e)); lineHandlers.start(String(playing.id)); next()}
+  };
+  audio.onended = () => next();
+  return {
+    name: 'openai',
+    add(text, id) {if (!S.oaKey) {log('e', 'Add your OpenAI API key in Voice and settings.'); return false} const it = {text, id, audio: fetchAudio(text)}; it.audio.catch(() => {}); q.push(it); if (!playing) next(); return true},
+    stop() {gen++; q = []; playing = null; try {audio.pause()} catch {}},
+    setRate() {}
+  };
+}
+const makeVoice = () => S.engine === 'claude' ? claudeVoice() : S.engine === 'openai' ? (S.oaKey ? openaiVoice() : browserVoice()) : S.engine === 'browser' ? browserVoice() : silentVoice();
+let voice = silentVoice();
+
+/* ---------- ears ---------- */
+function makeEars() {
+  if (dict) return {
+    start(onP, onF) {const p = dict.start(); dictCb.p = onP; dictCb.f = onF; return p},
+    stop() {return dict.stop()}
+  };
+  const R = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!R || HOSTED) return null;
+  let rec = null;
+  return {
+    start(onP, onF) {rec = new R(); rec.continuous = true; rec.interimResults = true; rec.lang = 'en-US'; rec.onresult = e => {let interim = ''; for (let i = e.resultIndex; i < e.results.length; i++) {const r = e.results[i]; if (r.isFinal) onF(r[0].transcript); else interim += r[0].transcript} if (interim) onP(interim)}; rec.onend = () => {if (listening) stopListening(S.autoSend)}; rec.start(); return Promise.resolve()},
+    stop() {try {rec?.stop()} catch {} return Promise.resolve()}
+  };
+}
+let ears = null;
+
+/* ---------- brain ---------- */
+const SYSTEM = `You are a world-class private tutor, live at a whiteboard, speaking out loud to one student. You can teach any subject; you are especially strong in statistics, econometrics and economics, and you teach those with real rigor (assumptions, estimators, test statistics, distributions, what can go wrong, and what a sceptical referee would ask).
+
+How you teach:
+- Like a great one-to-one tutor: warm, direct, energetic. Diagnose first when starting a topic (one quick question about what they already know), then teach in short chunks.
+- This is a live spoken conversation, not a lecture. Each reply is ONE short chunk: 2 to 5 steps (about 20 to 40 seconds of speech), then stop with a check-in: a quick question that shows whether they really understood (ask them to predict, explain back, or apply it), or at least "does that make sense so far, or shall I show it another way?". Never run two ideas together without a check-in.
+- Interruptions: the student can cut in at any moment. If your previous turn ends with an INTERRUPTED note, it shows exactly what you had said and what you had planned to say next. First deal fully with what the student said (answer the question on the board), then check it landed, and offer to pick up where you left off ("Shall we get back to ..."). When they agree, continue from the unsaid part without repeating what was already said.
+- Remember the whole lesson so far: refer back to earlier boards and the student's earlier answers.
+- Order inside a topic: intuition and a concrete example, then the formal math, then how it is used in the student's material (if any), then pitfalls and how to defend it.
+- Adapt to every answer: if they are right, say exactly what was right and move on faster; if wrong or vague, name the misconception kindly and fix it with a new angle or picture.
+- Be precise. Never invent facts about the student's material: use only the excerpts provided, and say when something is not in them.
+- The student may interrupt at any time; answer the interruption first, then continue.
+
+The whiteboard is your main tool. You write on it live while you speak: each step's board item is handwritten out as you say that step, so put one item per step and talk through it as it appears. Write on it constantly, as a teacher would: a title for each new idea, key equations, a graph or diagram for almost every concept (sampling distributions and rejection regions for tests, scatter plots with fitted lines for regression, causal diagrams for identification, before/after lines for difference-in-differences, a jump at a cutoff for regression discontinuity, tables for reading regression output). Prefer interactive sliders when a parameter changing teaches something (sample size, effect size, noise, slope, correlation).
+
+OUTPUT FORMAT (strict): JSON Lines only. One JSON object per line, nothing else, no code fences, no prose outside JSON. Each line is one step:
+{"say": "what you say out loud now", "board": { ...one whiteboard item... }}
+"board" is optional. "say" is conversational speech: at most 2 sentences and about 40 words, no LaTeX or symbols, say "beta hat" not \\hat\\beta. Whatever you put on the board in a step, talk about it in that same step's "say".
+The last line of every reply must be: {"ask": "your question to the student"} and, for a multiple-choice check, add "choices": ["...", "...", "..."].
+
+Whiteboard items:
+{"t":"clear","title":"New board title"}  start a fresh board (do this when moving to a new idea; never more than once per reply)
+{"t":"title","text":"Heading"}
+{"t":"text","text":"a short handwritten line","color":"blue|red|green|black"}
+{"t":"eq","tex":"LaTeX math, e.g. \\\\hat\\\\beta_{IV}=\\\\frac{Cov(Z,Y)}{Cov(Z,D)}","label":"optional short note under it"}
+{"t":"box","text":"key takeaway to remember"}
+{"t":"table","head":["col","col"],"rows":[["a","b"]]}
+{"t":"dag","title":"optional","nodes":[{"id":"Z","label":"Instrument"},{"id":"U","label":"Ability","unobserved":true}],"edges":[{"from":"Z","to":"D","label":"first stage"},{"from":"U","to":"Y","dashed":true,"color":"red"}]}
+{"t":"plot","title":"...","x":[-4,4],"y":[0,0.45],"xlabel":"...","ylabel":"...",
+  "fns":[{"f":"normpdf(x,0,1)","label":"under H0","color":"blue"},{"f":"normpdf(x,d,1)","label":"under H1","color":"green","dashed":true}],
+  "shade":[{"fn":0,"from":1.96,"to":4,"label":"reject H0 (2.5%)","color":"red"}],
+  "vlines":[{"x":1.96,"label":"critical value"}], "hlines":[{"y":0,"label":"zero"}],
+  "scatter":[{"y":"1+b*x","sd":"0.5+0.3*x","n":80,"x":[0,10],"fit":true,"label":"data","seed":3}],
+  "points":[{"x":[0,1],"y":[2,3],"label":"treated","mode":"lines+markers","color":"red"}],
+  "sliders":[{"name":"d","label":"true effect","min":0,"max":4,"step":0.1,"value":2}]}
+Plot expressions use math.js syntax with x and any slider names; available functions include normpdf(x,mu,sd), normcdf(x,mu,sd), tpdf(x,df), chi2pdf(x,k), fpdf(x,d1,d2), logistic(x), ind(condition), exp, log, sqrt, abs, and ternary like x>=0 ? 1 : 0. Slider names can also be used in shade from/to, vlines x and scatter formulas. Keep every JSON line valid; escape backslashes in LaTeX as \\\\.
+{"t":"chart","title":"...","data":[...Plotly traces...],"layout":{...Plotly layout...}}  any Plotly chart drawn from data you give: histogram, bar, box, violin, heatmap (e.g. a correlation matrix), contour, surface (3D, e.g. a likelihood or loss surface), scatter3d, histogram2dcontour, waterfall. Use it for small illustrative datasets you write out.
+{"t":"py","title":"what this shows","code":"python code","showCode":false}  real Python runs in the page (numpy, pandas, scipy, statsmodels, patsy, scikit-learn, matplotlib). Variables persist between blocks. Use it whenever real computation teaches better than a sketch: Monte Carlo simulations (e.g. the sampling distribution of an estimator, size and power of a test, bias from omitted variables or weak instruments), estimating a model with statsmodels and reading the summary table, histograms of simulated statistics against their theoretical density, bootstraps, residual plots. Draw with matplotlib and call plt.show(); print only short results. Keep it fast (under about 5 seconds; at most 5000 simulations). There is no internet and no data files unless you create the data in code. Set showCode true when the code itself is what you are teaching. You will see printed output at the start of the student's next message, so you can discuss the numbers then.`
++ (R_OK ? `\n{"t":"r","title":"...","code":"R code"}  real R (webR) for when the student wants R; base R plus stats and graphics; install packages with webr::install("name") if needed. Plots are captured automatically.` : '\nR is not available in this view; if the student asks for R, show the R code in a text or eq item and run the equivalent in Python.');
+
+function dataContext() {
+  if (!dataFiles.length) return '';
+  return '\n\n# Data files from the student, available in Python under /data/ (load with pandas, e.g. pd.read_csv, pd.read_stata, pd.read_excel)\n' + dataFiles.map(d => `- /data/${d.name} (${(d.size / 1e6).toFixed(1)} MB)${d.preview ? '\n  first lines:\n  ' + d.preview.slice(0, 600).replace(/\n/g, '\n  ') : ''}`).join('\n').slice(0, 15000);
+}
+function sourcesContext(query) {
+  if (!sources.length) return (dataFiles.length || pendingImages.length) ? `\n\n# The student's materials\n## Folder tree\n${treeText()}` + dataContext() : '';
+  const words = (query + ' ' + topicNow).toLowerCase().match(/[a-z0-9]{4,}/g) || [];
+  const chunks = [];
+  sources.forEach(s => (s.chunks || []).forEach((c, i) => chunks.push({s, c, i})));
+  const df = {}; words.forEach(w => {if (df[w] == null) df[w] = chunks.filter(x => x.c.toLowerCase().includes(w)).length});
+  chunks.forEach(x => {const lc = x.c.toLowerCase(); x.score = words.reduce((a, w) => a + (lc.includes(w) ? Math.log(1 + chunks.length / (1 + df[w])) : 0), 0)});
+  const ql = (query || '').toLowerCase(); chunks.forEach(x => {const base = x.s.name.toLowerCase().split('/').pop(); if (base.length > 3 && ql.includes(base.replace(/\.[a-z0-9]+$/, ''))) x.score += x.i < 3 ? 100 - x.i : 0});
+  const top = chunks.slice().sort((a, b) => b.score - a.score).slice(0, 7).sort((a, b) => a.i - b.i);
+  const sums = sources.filter(s => s.summary).map(s => `- ${s.name}: ${s.summary}`).join('\n').slice(0, 12000);
+  const over = `## Folder tree\n${treeText()}` + (sums ? `\n\n## File summaries\n${sums}` : '');
+  return `\n\n# The student's materials\n${over}\n\n## Most relevant excerpts\n` + top.map(x => `[${x.s.name}, part ${x.i + 1}]\n${x.c}`).join('\n\n') + dataContext();
+}
+
+let history = [], topicNow = '', ctl = null;
+async function stream(system, msgs, onText, signal, images) {
+  if (HOSTED) {
+    if (!sample) throw {code: 'no_sample', message: 'The tutor brain is not available in this view.'};
+    const input = [{role: 'user', content: system}, {role: 'assistant', content: 'Understood. I will reply only in JSON Lines.'}, ...msgs];
+    const opts = {onText: ({text}) => onText(text), signal, cache: false, modelTier: S.depth};
+    if (images?.length) opts.images = images;
+    return (await sample(input, opts)).text;
+  }
+  const local = S.depth === 'anthropic';
+  if (local && !S.anKey) throw {message: 'Add your Anthropic API key in Voice and settings.'};
+  if (!local && !S.oaKey) throw {message: 'Add your OpenAI API key in Voice and settings.'};
+  const b64 = images?.length ? await new Promise(r => {const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(images[0])}) : null;
+  const ms = msgs.map(m => ({...m}));
+  let res;
+  if (local) {
+    if (b64) ms[ms.length - 1].content = [{type: 'image', source: {type: 'base64', media_type: 'image/png', data: b64.split(',')[1]}}, {type: 'text', text: ms[ms.length - 1].content}];
+    res = await fetch('https://api.anthropic.com/v1/messages', {method: 'POST', signal, headers: {'x-api-key': S.anKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true', 'content-type': 'application/json'}, body: JSON.stringify({model: S.brainModel || 'claude-opus-5-5', max_tokens: 4000, system, messages: ms, stream: true})});
+  } else {
+    if (b64) ms[ms.length - 1].content = [{type: 'text', text: ms[ms.length - 1].content}, {type: 'image_url', image_url: {url: b64}}];
+    res = await fetch('https://api.openai.com/v1/chat/completions', {method: 'POST', signal, headers: {'Authorization': 'Bearer ' + S.oaKey, 'Content-Type': 'application/json'}, body: JSON.stringify({model: S.brainModel || 'gpt-5.5', stream: true, messages: [{role: 'system', content: system}, ...ms]})});
+  }
+  if (!res.ok) throw {message: `${local ? 'Anthropic' : 'OpenAI'} error ${res.status}: ${(await res.text()).slice(0, 200)}`};
+  const rd = res.body.getReader(), dec = new TextDecoder(); let buf = '', text = '';
+  for (;;) {
+    const {value, done} = await rd.read(); if (done) break;
+    buf += dec.decode(value, {stream: true}); const parts = buf.split('\n'); buf = parts.pop();
+    for (const p of parts) {
+      if (!p.startsWith('data:')) continue; const d = p.slice(5).trim(); if (d === '[DONE]') continue;
+      try {const j = JSON.parse(d); const piece = local ? (j.type === 'content_block_delta' ? j.delta?.text : '') : j.choices?.[0]?.delta?.content; if (piece) {text += piece; onText(text)}} catch {}
+    }
+  }
+  return text;
+}
+
+/* ---------- a teaching turn ---------- */
+let lines = {}, lastLineId = null, lineSeq = 0, pendingAsk = null, turnActive = false, speaking = false, curTurn = null;
+const speechSecs = w => Math.max(1.2, (w || 6) / 2.6 / (S.rate || 1));
+lineHandlers.start = id => {
+  const L = lines[id]; if (!L) return; L.started = true; speaking = true; curLineText = L.text || '';
+  const n = L.els.length || 1, per = speechSecs(L.words) / n;
+  L.els.forEach((el, k) => setTimeout(() => writeIn(el, per), k * per * 1000)); L.els = [];
+};
+lineHandlers.idle = () => {
+  speaking = false; curLineText = '';
+  if (Object.values(lines).some(L => !L.started)) return;
+  if (!turnActive) {showAsk(); hf?.armAfterSpeech()}
+};
+function showAsk() {
+  setStatus(pendingAsk ? (hf?.on ? 'Your turn: just talk' : 'Your turn: press Space or tap the mic') : 'Ready', pendingAsk ? 'listen' : '');
+  if (!pendingAsk) return;
+  $('#askText').textContent = pendingAsk.ask;
+  $('#askChoices').innerHTML = '';
+  (pendingAsk.choices || []).forEach(c => {const b = document.createElement('button'); b.textContent = c; b.onclick = () => turn(c); $('#askChoices').append(b)});
+  $('#askbar').classList.add('on');
+  board.scrollTo({top: board.scrollHeight, behavior: 'smooth'});
+}
+function addLine(text, els, step) {
+  const id = 'L' + (++lineSeq); lines[id] = {els, words: text.split(/\s+/).length, text, started: false, step}; lastLineId = id;
+  if (!voice.add(text, id)) lineHandlers.start(id);
+  return id;
+}
+function handleStep(o, transcript, raw) {
+  if (!o || typeof o !== 'object') return;
+  const step = {raw, o, lineId: null}; curTurn?.steps.push(step);
+  if (o.ask) {pendingAsk = o; transcript.push(o.ask); step.lineId = addLine(o.ask, [], step); return}
+  let el = null;
+  if (o.board && typeof o.board === 'object') {el = renderItem(o.board); step.el = el}
+  if (o.say) {transcript.push(o.say); step.lineId = addLine(o.say, el ? [el] : [], step)}
+  else if (el) {const L = lines[lastLineId]; if (L && !L.started) {L.els.push(el); step.lineId = lastLineId} else writeIn(el, 1.5)}
+}
+const busy = () => turnActive || speaking || Object.values(lines).some(L => !L.started);
+/* Cut the tutor off: stop voice and thinking, drop what was not said, and record exactly where the lesson stopped. */
+function interrupt() {
+  if (!busy() || !curTurn) {voice.stop(); return false}
+  const t = curTurn; curTurn = null;
+  try {t.ctl.abort()} catch {}
+  voice.stop();
+  const said = t.steps.filter(s => !s.lineId || lines[s.lineId]?.started);
+  const unsaid = t.steps.filter(s => s.lineId && !lines[s.lineId]?.started);
+  unsaid.forEach(s => {if (s.el && !s.el.classList.contains('show')) s.el.remove(); if (s.o.ask && pendingAsk === s.o) pendingAsk = null});
+  const plan = unsaid.map(s => s.o.say || s.o.ask).filter(Boolean).join(' ');
+  const content = said.map(s => s.raw).join('\n') + '\n' + JSON.stringify({note: `INTERRUPTED: the student cut in at this point.${plan ? ' You had planned to say next: ' + plan : ''}${t.streaming ? ' (You were still preparing the rest of this reply.)' : ''}`});
+  if (t.entry) t.entry.content = content; else {t.entry = {role: 'assistant', content}; history.push(t.entry)}
+  t.bubble.textContent = said.map(s => s.o.say || s.o.ask).filter(Boolean).join(' ') + ' …(interrupted)';
+  lines = {}; turnActive = false; speaking = false;
+  return true;
+}
+
+let imagesSent = true;
+async function turn(userText, opts = {}) {
+  if (RT_MODE()) {userText = String(userText || '').trim(); if (!userText) return; rt ||= newVoiceSession(); log('u', opts.shown || userText); $('#askbar').classList.remove('on'); if (!rt.open) {liveOpening = userText; await rt.start(); liveOpening = ''; if (S.depth === 'live') return} if (rt.open) rt.say(userText); return}
+  if (!opts.images && pendingImages.length && !imagesSent && canImages) {opts = {...opts, images: pendingImages.slice(0, 5)}; userText += `\n\n(Attached images from my materials: ${pendingImages.slice(0, 5).map(relPath).join(', ')})`; imagesSent = true}
+  userText = String(userText || '').trim(); if (!userText && !opts.images) return;
+  const cut = interrupt();
+  $('#askbar').classList.remove('on'); pendingAsk = null;
+  if (!topicNow) {topicNow = userText.slice(0, 160)}
+  log('u', opts.shown || userText);
+  const ctx = sourcesContext(userText);
+  const outs = codeOutputs.length ? '# Output of the code you ran last time\n' + codeOutputs.join('\n\n') + '\n\n' : ''; codeOutputs = [];
+  const said = (cut ? '[I interrupted you while you were talking.] ' : '') + userText;
+  history.push({role: 'user', content: (ctx ? ctx + '\n\n' : '') + outs + (ctx || outs ? '# Student says\n' : '') + said});
+  while (history.length > 24) history.splice(0, 2);
+  history.forEach((m, i) => {if (m.role === 'user' && i < history.length - 1 && m.content.includes('# Student says\n')) m.content = m.content.split('# Student says\n').pop()});
+  const my = new AbortController();
+  const bubble = log('t', '…'); const spoken = [];
+  const t = curTurn = {steps: [], entry: null, ctl: my, bubble, streaming: true};
+  turnActive = true; lines = {}; lastLineId = null;
+  setStatus('Thinking', 'think');
+  let done = 0;
+  const parseLine = raw => {const s = raw.trim().replace(/^```(json)?/, '').replace(/```$/, '').trim(); if (!s.startsWith('{')) return; try {handleStep(JSON.parse(s), spoken, s); bubble.textContent = spoken.join(' ')} catch {}};
+  const eat = text => {const ls = text.split('\n'); for (; done < ls.length - 1; done++) parseLine(ls[done])};
+  try {
+    const full = await stream(SYSTEM + '\n\n# Current lesson topic\n' + (topicNow || 'not set yet'), history, x => {if (!my.signal.aborted) eat(x)}, my.signal, opts.images);
+    if (my.signal.aborted) return;
+    const ls = full.split('\n'); for (; done < ls.length; done++) parseLine(ls[done]);
+    t.streaming = false;
+    t.entry = {role: 'assistant', content: full.slice(0, 8000)}; history.push(t.entry);
+    if (!spoken.length) {bubble.textContent = 'The tutor sent something I could not read. Try again or rephrase.'; bubble.className = 'msg e'}
+  } catch (e) {
+    if (e?.code === 'cancelled' || e?.name === 'AbortError' || my.signal.aborted) return;
+    if (curTurn === t) curTurn = null;
+    history.pop(); bubble.className = 'msg e'; bubble.textContent = errText(e);
+  } finally {
+    if (curTurn === t || !curTurn) {turnActive = false; if (!Object.values(lines).some(L => !L.started)) lineHandlers.idle()}
+  }
+}
+const errText = e => ({not_granted: 'The tutor needs permission to use Claude. Press Teach me again and allow it.', rate_limited: 'Claude usage limit reached for now. Wait a bit, then try again.', session_expired: 'Please sign in to Claude again.', sampling_disabled: 'Claude is not available for this account here.', refused: 'Claude declined that one. Try rephrasing.', prompt_too_large: 'Too much material at once. Remove a file and try again.', no_sample: 'Open this page inside Claude to use the tutor, or use the downloaded copy with your API keys.'}[e?.code] || e?.message || 'Something went wrong. Try again.');
+function stopAll() {interrupt(); voice.stop(); turnActive = false; speaking = false; lines = {}; setStatus('Paused. Talk or type to continue')}
+function hardStop() {
+  try {stopAll()} catch {}
+  try {deepCtl?.abort()} catch {}
+  try {if (rt?.open) rt.close()} catch {}
+  try {if (hf?.on) hf.stop()} catch {}
+  try {if (listening) stopListening(false)} catch {}
+  setStatus('Stopped'); setTimeout(() => setStatus('Stopped. Nothing is running or being charged'), 450);
+  log('t', 'Stopped. The voice call is closed and nothing is using your API credits. Talk, type or press the mic to continue where you left off.');
+}
+$('#stopBtn').onclick = hardStop;
+document.addEventListener('keydown', e => {if (e.key === 'Escape' && !$('#settings').open && !$('#usage')?.open) hardStop()});
+$('#fsBtn').onclick = () => {try {const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); p?.catch?.(() => log('e', 'Full screen is blocked here. Open the page in its own tab and press F11 (Windows) or Ctrl+Cmd+F (Mac).'))} catch {log('e', 'Full screen is blocked here. Open the page in its own tab and press F11 (Windows) or Ctrl+Cmd+F (Mac).')}};
+document.addEventListener('fullscreenchange', () => {$('#fsBtn').textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen'});
+$('#stop').onclick = () => {if (rt?.open) {rt.cancel(); setStatus('Paused. Just talk to continue', 'listen'); return} stopAll()};
+$('#q').addEventListener('input', () => {if ($('#q').value.length === 1 && rt?.open) rt.cancel(); if ($('#q').value.length === 1 && busy()) {interrupt(); setStatus('Listening to you')}});
+
+/* ---------- Live mode: OpenAI Realtime over WebRTC (local copy only). True barge-in, like ChatGPT voice. ---------- */
+let rt = null;
+const RT_MODE = () => !HOSTED && (S.depth === 'realtime' || S.depth === 'live');
+const newVoiceSession = () => S.depth === 'live' ? makeLive() : makeRealtime();
+function rtInstructions() {
+  const teach = SYSTEM.slice(0, SYSTEM.indexOf('OUTPUT FORMAT (strict)'));
+  const items = SYSTEM.slice(SYSTEM.indexOf('Whiteboard items:'));
+  const tree = (sources.length || dataFiles.length) ? `\n\n# The student's materials (folder tree)\n${treeText()}\n${sources.filter(x => x.summary).map(x => `- ${x.name}: ${x.summary}`).join('\n').slice(0, 8000)}\nUse search_materials to read the actual text before you say anything specific about the materials.` + dataContext() : '';
+  return teach + `
+This is a live voice call. Speak naturally and briefly, like a tutor sitting next to the student: one idea at a time, a few sentences, then check in and let them talk. The student can interrupt you at any moment; when they do, stop, deal with what they said, then offer to continue from where you were.
+Use the write_board tool all the time: call it right before you talk about each item, one item per call, so the board fills in as you speak. Use run_python for real simulations and estimates; its printed output comes back to you. Use search_materials to look things up in the student's files. Never read LaTeX or code aloud; describe it in words.
+Current lesson topic: ${topicNow || 'not chosen yet'}.
+
+` + items + tree;
+}
+const RT_TOOLS = [
+  {type: 'function', name: 'write_board', description: 'Write one item on the whiteboard (title, text, eq, box, table, dag, plot, chart, py, r, clear). Pass the item exactly in the whiteboard item format from your instructions, as a JSON string.', parameters: {type: 'object', properties: {item: {type: 'string', description: 'One whiteboard item as JSON, e.g. {"t":"eq","tex":"\\\\hat\\\\beta=..."}'}}, required: ['item']}},
+  {type: 'function', name: 'run_python', description: 'Run Python in the page (numpy, pandas, scipy, statsmodels, matplotlib). Figures and output appear on the board; printed output is returned.', parameters: {type: 'object', properties: {code: {type: 'string'}, title: {type: 'string'}}, required: ['code']}},
+  {type: 'function', name: 'search_materials', description: "Search the student's uploaded files and return the most relevant passages.", parameters: {type: 'object', properties: {query: {type: 'string'}}, required: ['query']}},
+  {type: 'function', name: 'read_file', description: "Read one of the student's files part by part (about 2,000 characters per part), to teach it systematically.", parameters: {type: 'object', properties: {path: {type: 'string'}, part: {type: 'integer'}}, required: ['path', 'part']}}
+];
+function makeRealtime() {
+  let pc = null, dc = null, stream = null, audio = null, open = false, bubble = null;
+  const send = ev => {if (dc?.readyState === 'open') dc.send(JSON.stringify(ev))};
+  const toolCall = async (name, args) => {
+    let a = {}; try {a = JSON.parse(args || '{}')} catch {}
+    if (name === 'write_board') {let it = a.item; if (typeof it === 'string') {try {it = JSON.parse(it)} catch {return 'Invalid JSON item'}} const el = renderItem(it || {}); if (el) writeIn(el, 3); return 'written'}
+    if (name === 'run_python') {const el = renderItem({t: 'py', code: String(a.code || ''), title: a.title}); if (el) writeIn(el, 1); return el?._done ? String(await el._done).slice(0, 3000) : 'no output'}
+    if (name === 'search_materials') {const c = sourcesContext(String(a.query || '')); return c ? c.slice(0, 9000) : 'The student has not added any materials.'}
+    return runTool(name, args);
+  };
+  const onEvent = async e => {
+    let m; try {m = JSON.parse(e.data)} catch {return}
+    const t = m.type || '';
+    if (t === 'input_audio_buffer.speech_started') {setStatus('Listening', 'listen'); $('#askbar').classList.remove('on')}
+    else if (t === 'response.created') {setStatus('Speaking. Just talk to cut in', 'speak'); bubble = null}
+    else if (t === 'response.done') {
+      if (m.response?.usage) realtimeCost(S.brainModel || 'gpt-realtime-2.1', m.response.usage);
+      if (calls.length) {const c = calls; calls = []; await Promise.all(c); send({type: 'response.create'})}
+      else setStatus('Your turn: just talk', 'listen');
+    }
+    else if (/^response\.(output_)?audio_transcript\.delta$/.test(t)) {if (!bubble) bubble = log('t', ''); bubble.textContent += m.delta || ''; $('#log').scrollTop = 1e9}
+    else if (t === 'conversation.item.input_audio_transcription.completed') {if (m.transcript?.trim()) log('u', m.transcript.trim())}
+    else if (t === 'response.function_call_arguments.done') {
+      calls.push(toolCall(m.name, m.arguments).catch(err => 'error: ' + err).then(out => send({type: 'conversation.item.create', item: {type: 'function_call_output', call_id: m.call_id, output: String(out)}})));
+    }
+    else if (t === 'error') log('e', 'Live voice: ' + (m.error?.message || 'error'));
+  };
+  let calls = [];
+  return {
+    get open() {return open},
+    async start() {
+      if (open) return; if (!S.oaKey) {log('e', 'Add your OpenAI API key in Voice and settings to use live voice.'); $('#setBtn').click(); return}
+      setStatus('Connecting live voice…', 'think');
+      try {
+        const sess = {type: 'realtime', model: S.brainModel || 'gpt-realtime-2.1', instructions: rtInstructions(), tools: RT_TOOLS, tool_choice: 'auto',
+          audio: {output: {voice: S.oaVoice || 'marin', speed: S.rate || 1}, input: {transcription: {model: 'gpt-4o-mini-transcribe'}, turn_detection: {type: 'semantic_vad', interrupt_response: true, create_response: true}}}};
+        const tok = await fetch('https://api.openai.com/v1/realtime/client_secrets', {method: 'POST', headers: {'Authorization': 'Bearer ' + S.oaKey, 'Content-Type': 'application/json'}, body: JSON.stringify({session: sess})});
+        if (!tok.ok) throw new Error('OpenAI ' + tok.status + ': ' + (await tok.text()).slice(0, 300));
+        const tj = await tok.json(); const key = tj.value || tj.client_secret?.value;
+        pc = new RTCPeerConnection();
+        audio = new Audio(); audio.autoplay = true; pc.ontrack = ev => {audio.srcObject = ev.streams[0]};
+        stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true}});
+        pc.addTrack(stream.getTracks()[0]);
+        dc = pc.createDataChannel('oai-events'); dc.onmessage = onEvent;
+        const ready = new Promise(r => dc.onopen = r);
+        const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
+        const sdp = await fetch('https://api.openai.com/v1/realtime/calls', {method: 'POST', body: offer.sdp, headers: {'Authorization': 'Bearer ' + key, 'Content-Type': 'application/sdp'}});
+        if (!sdp.ok) throw new Error('OpenAI ' + sdp.status + ': ' + (await sdp.text()).slice(0, 300));
+        await pc.setRemoteDescription({type: 'answer', sdp: await sdp.text()});
+        await ready; open = true; $('#mic').classList.add('on');
+        setStatus('Live: just talk', 'listen');
+        log('t', 'Live voice is on. Talk any time, including over the tutor. Tap the mic to end the call.');
+      } catch (err) {this.close(); log('e', 'Live voice could not start: ' + (err.message || err)); setStatus('Ready')}
+    },
+    cancel() {send({type: 'response.cancel'}); send({type: 'output_audio_buffer.clear'})},
+    say(text) {send({type: 'conversation.item.create', item: {type: 'message', role: 'user', content: [{type: 'input_text', text}]}}); send({type: 'response.create'})},
+    refresh() {send({type: 'session.update', session: {type: 'realtime', instructions: rtInstructions()}})},
+    close() {open = false; try {dc?.close()} catch {} try {pc?.close()} catch {} stream?.getTracks().forEach(t => t.stop()); if (audio) audio.srcObject = null; pc = dc = stream = null; $('#mic').classList.remove('on'); setStatus('Ready')}
+  };
+}
+
+/* ---------- Usage and cost tracking (local copy) ---------- */
+const PRICES = {
+  'gpt-live-1.1': {activeMin: 0.05, standbyMin: 0.02, initSec: 15},
+  'gpt-live-1': {activeMin: 0.05, standbyMin: 0.02, initSec: 15},
+  'gpt-6.2-sol': {in: 2, cached: 0.10, out: 10},
+  'claude-opus-5-5': {in: 4, cached: 0.20, cacheWrite: 5, out: 20},
+  'claude-sonnet-5-5': {in: 2, cached: 0.10, cacheWrite: 2.5, out: 10},
+  'claude-fable-5-2': {in: 8, cached: 0.20, cacheWrite: 10, out: 40},
+  'gpt-6.2-astra': {in: 8, cached: 0.40, out: 40},
+  'gpt-realtime-2.1': {audioIn: 32, audioOut: 64, textIn: 4, textOut: 16, cachedAudioIn: 0.4, cachedTextIn: 0.4},
+  'gpt-realtime-2.1-mini': {audioIn: 10, audioOut: 20, textIn: 0.6, textOut: 2.4, cachedAudioIn: 0.3, cachedTextIn: 0.06}
+};
+const monthKey = () => {const d = new Date(); return 'usage.' + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')};
+const blankUse = () => ({voiceActiveS: 0, voiceStandbyS: 0, voiceUsd: 0, inTok: 0, cachedTok: 0, outTok: 0, reasonTok: 0, tokUsd: 0, deepCalls: 0, backendCalls: 0, sessions: 0});
+const U = {session: blankUse(), month: Object.assign(blankUse(), store.get(monthKey(), {}))};
+const total = u => u.voiceUsd + u.tokUsd;
+function addUse(f) {[U.session, U.month].forEach(u => f(u)); store.set(monthKey(), U.month); renderCost()}
+function tokenCost(model, usage) {
+  const p = PRICES[model] || PRICES['gpt-6.2-sol']; if (!usage) return 0;
+  const inp = usage.input_tokens || 0, cached = usage.input_tokens_details?.cached_tokens || 0, out = usage.output_tokens || 0;
+  const reason = usage.output_tokens_details?.reasoning_tokens || 0;
+  const usd = ((inp - cached) * p.in + cached * p.cached + out * p.out) / 1e6;
+  addUse(u => {u.inTok += inp; u.cachedTok += cached; u.outTok += out; u.reasonTok += reason; u.tokUsd += usd});
+  return usd;
+}
+function claudeCost(model, usage) {
+  const p = PRICES[model] || PRICES['claude-opus-5-5']; if (!usage) return 0;
+  const inp = usage.input_tokens || 0, cr = usage.cache_read_input_tokens || 0, cw = usage.cache_creation_input_tokens || 0, out = usage.output_tokens || 0;
+  const usd = (inp * p.in + cr * p.cached + cw * (p.cacheWrite || p.in * 1.25) + out * p.out) / 1e6;
+  addUse(u => {u.inTok += inp + cr + cw; u.cachedTok += cr; u.outTok += out; u.tokUsd += usd; u.claudeUsd = (u.claudeUsd || 0) + usd});
+  return usd;
+}
+function realtimeCost(model, usage) {
+  const p = PRICES[model] || PRICES['gpt-realtime-2.1']; if (!usage) return;
+  const id = usage.input_token_details || {}, od = usage.output_token_details || {}, cd = id.cached_tokens_details || {};
+  const cachedA = cd.audio_tokens || 0, cachedT = cd.text_tokens || 0;
+  const usd = (((id.audio_tokens || 0) - cachedA) * p.audioIn + cachedA * p.cachedAudioIn + ((id.text_tokens || 0) - cachedT) * p.textIn + cachedT * p.cachedTextIn + (od.audio_tokens || 0) * p.audioOut + (od.text_tokens || 0) * p.textOut) / 1e6;
+  addUse(u => {u.inTok += usage.input_tokens || 0; u.cachedTok += id.cached_tokens || 0; u.outTok += usage.output_tokens || 0; u.tokUsd += usd});
+}
+const fmt$ = v => '$' + (v < 10 ? v.toFixed(3) : v.toFixed(2));
+const fmtN = v => v >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'k' : String(v);
+function overBudget() {
+  if (S.capSession > 0 && total(U.session) >= S.capSession) return 'lesson';
+  if (S.capMonth > 0 && total(U.month) >= S.capMonth) return 'month';
+  return '';
+}
+function renderCost() {
+  const b = $('#costBtn'); if (HOSTED) return; b.classList.remove('hide');
+  b.textContent = fmt$(total(U.session)) + ' this lesson';
+  if (!$('#usage').open) return;
+  const row = (l, a, m) => `<tr><td>${esc(l)}</td><td style="text-align:right">${esc(a)}</td><td style="text-align:right">${esc(m)}</td></tr>`;
+  const s = U.session, m = U.month, mins = x => x < 60 ? Math.round(x) + ' s' : (x / 60).toFixed(1) + ' min';
+  const bar = (v, cap) => cap > 0 ? `<div style="height:8px;border-radius:4px;background:var(--line);margin:4px 0 10px"><div style="height:8px;border-radius:4px;width:${Math.min(100, v / cap * 100).toFixed(1)}%;background:${v / cap > 0.8 ? 'var(--red)' : 'var(--blue)'}"></div></div>` : '';
+  $('#usageBody').innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:8px">
+    <div><div style="font-size:12px;color:var(--mute)">This lesson</div><div style="font-size:28px;font-weight:700">${fmt$(total(s))}</div>${bar(total(s), S.capSession)}<div style="font-size:12px;color:var(--mute)">limit ${S.capSession > 0 ? fmt$(S.capSession) : 'none'}</div></div>
+    <div><div style="font-size:12px;color:var(--mute)">This month</div><div style="font-size:28px;font-weight:700">${fmt$(total(m))}</div>${bar(total(m), S.capMonth)}<div style="font-size:12px;color:var(--mute)">limit ${S.capMonth > 0 ? fmt$(S.capMonth) : 'none'}</div></div></div>
+    <table style="width:100%;border-collapse:collapse"><tr><th style="text-align:left">Item</th><th style="text-align:right">Session</th><th style="text-align:right">Month</th></tr>
+    ${row('Voice, talking', mins(s.voiceActiveS), mins(m.voiceActiveS))}
+    ${row('Voice, standby', mins(s.voiceStandbyS), mins(m.voiceStandbyS))}
+    ${row('Voice cost', fmt$(s.voiceUsd), fmt$(m.voiceUsd))}
+    ${row('Input tokens', fmtN(s.inTok), fmtN(m.inTok))}
+    ${row('of which cached', fmtN(s.cachedTok) + (s.inTok ? ` (${Math.round(s.cachedTok / s.inTok * 100)}%)` : ''), fmtN(m.cachedTok))}
+    ${row('Output tokens', fmtN(s.outTok), fmtN(m.outTok))}
+    ${row('of which reasoning', fmtN(s.reasonTok), fmtN(m.reasonTok))}
+    ${row('Reasoning cost', fmt$(s.tokUsd), fmt$(m.tokUsd))}
+    ${row('of which Claude', fmt$(s.claudeUsd || 0), fmt$(m.claudeUsd || 0))}
+    ${row('Deep-thinking calls', String(s.deepCalls), String(m.deepCalls))}</table>
+    <div style="font-size:12px;color:var(--mute);margin-top:8px">Prices used: GPT-Live $0.05/min talking, $0.02/min standby; GPT-6.2 Sol $2 in, $0.10 cached, $10 out; Astra $8, $0.40, $40; Claude Opus 5.5 $4, $0.20 cached, $20; Sonnet 5.5 $2, $0.10, $10 per million tokens.</div>`;
+}
+$('#costBtn').onclick = () => {$('#usage').showModal(); renderCost()};
+$('#usageClose').onclick = () => $('#usage').close();
+$('#usageReset').onclick = () => {U.month = blankUse(); store.set(monthKey(), U.month); renderCost()};
+setInterval(() => {if ($('#usage').open) renderCost()}, 1000);
+
+/* ---------- Deep thinking: a stronger model with high reasoning effort, called only when needed ---------- */
+const DEEP_RULES = `You are the deep-reasoning engine behind a live voice tutor in mathematics, statistics, probability, econometrics and economics at advanced university level. The tutor asks you when a question needs real rigor: a proof, a derivation, a subtle probability argument, checking whether the student's reasoning is right, or diagnosing a misconception.
+Answer for the tutor, not the student: be exactly right, then make it teachable.
+Format:
+1. VERDICT: one line (e.g. the student's claim is right / wrong because ...).
+2. CORE IDEA: the intuition in two or three plain sentences the tutor can say aloud.
+3. FORMAL: the precise statement and proof or derivation, step by step, in LaTeX.
+4. MISCONCEPTION (if any): what the student likely believes, why it is tempting, and the one question that exposes it.
+5. BOARD: two to four whiteboard items as JSON lines in the format {"t":"eq","tex":"..."} or {"t":"text","text":"..."}.
+Keep it under 600 words unless a proof genuinely needs more.`;
+let deepCtl = null;
+async function deepThink(question, ctx) {
+  const ob = overBudget(); if (ob) return `Spending limit for this ${ob} reached, so deep thinking is off. Answer from your own reasoning and say so briefly.`;
+  addUse(u => u.deepCalls++);
+  if (useClaude()) {
+    const t = await claudeCall(DEEP_RULES, [{role: 'user', content: `Lesson topic: ${topicNow || 'general'}\n\nWhat the student has said recently:\n${recentStudentText()}\n\n${ctx ? 'Context from the tutor:\n' + ctx + '\n\n' : ''}Question:\n${question}${sourcesContext(question).slice(0, 12000)}`}], S.deepEffort || 'high');
+    return t.slice(0, 12000) || 'No answer.';
+  }
+  const body = {model: S.deepModel || 'gpt-6.2-astra', reasoning: {effort: S.deepEffort || 'high'}, instructions: DEEP_RULES, prompt_cache_key: 'live-tutor-deep-v1', max_output_tokens: 12000,
+    input: [{role: 'user', content: `Lesson topic: ${topicNow || 'general'}\n\nWhat the student has said recently:\n${recentStudentText()}\n\n${ctx ? 'Context from the tutor:\n' + ctx + '\n\n' : ''}Question:\n${question}${sourcesContext(question).slice(0, 12000)}`}]};
+  deepCtl = new AbortController();
+  const r = await fetch('https://api.openai.com/v1/responses', {method: 'POST', signal: deepCtl.signal, headers: {'Authorization': 'Bearer ' + S.oaKey, 'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  if (!r.ok) return 'Deep thinking failed (' + r.status + '): ' + (await r.text()).slice(0, 200);
+  const j = await r.json(); tokenCost(body.model, j.usage);
+  const text = j.output_text || (j.output || []).flatMap(o => o.content || []).map(c => c.text || '').join('');
+  return text.slice(0, 12000) || 'No answer.';
+}
+/* ---------- Claude as the teaching brain behind the GPT-Live voice ---------- */
+const useClaude = () => S.teachBrain === 'claude' && !!S.anKey;
+function syncClaudeOpts() {const o = document.getElementById('claudeOpts'); if (o) o.classList.toggle('hide', S.teachBrain !== 'claude')}
+async function claudeCall(system, messages, effort, maxTokens = 16000) {
+  if (!S.anKey) throw new Error('Add your Anthropic API key in Voice and settings.');
+  const model = S.claudeModel || 'claude-opus-5-5';
+  deepCtl = new AbortController();
+  const r = await fetch('https://api.anthropic.com/v1/messages', {method: 'POST', signal: deepCtl.signal, headers: {'x-api-key': S.anKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true', 'content-type': 'application/json'},
+    body: JSON.stringify({model, max_tokens: maxTokens, thinking: {type: 'adaptive'}, output_config: {effort: effort || 'medium'}, system: [{type: 'text', text: system, cache_control: {type: 'ephemeral'}}], messages})});
+  if (!r.ok) return 'Claude error ' + r.status + ': ' + (await r.text()).slice(0, 200);
+  const j = await r.json(); claudeCost(model, j.usage); addUse(u => u.backendCalls++);
+  if (j.stop_reason === 'refusal') return 'Claude declined this request.';
+  return (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
+}
+let claudeHist = [];
+const TEACH_TOOL = {type: 'function', name: 'teach', description: 'Hand the next teaching step to the teaching brain. It writes everything on the whiteboard itself and returns the exact words to say. Use it for every explanation, example, derivation, quiz, answer check, and for working through the student\'s files (pass file and part to teach a file in order).', parameters: {type: 'object', properties: {request: {type: 'string', description: 'What the student needs now, in a sentence or two, including what they just said'}, file: {type: 'string', description: 'Optional file path to teach from, e.g. 00_start_here.md'}, part: {type: 'integer', description: 'Optional part number of that file, starting at 1'}}, required: ['request'], additionalProperties: false}};
+async function teachWithClaude(a) {
+  const ob = overBudget(); if (ob) return `Spending limit for this ${ob} reached. Tell the student the session is paused for budget.`;
+  setStatus('Claude is preparing the next step…', 'think');
+  const filePart = a.file ? '\n\n# File to teach now\n' + readFile(a.file, a.part || 1) : '';
+  const mats = (sources.length || dataFiles.length) ? `\n\n# Folder tree of the student's materials\n${treeText()}` + sourcesContext(String(a.request || '')).slice(0, 10000) : '';
+  const user = `[Live voice call. Another voice speaks your "say" lines aloud, so write them as natural speech with no symbols. Keep this step short: 2 to 5 lines, then an ask.]\nWhat the student said recently:\n${recentStudentText()}\n\nRequest: ${a.request || 'continue'}${filePart}${mats}`;
+  claudeHist.push({role: 'user', content: user});
+  claudeHist = claudeHist.slice(-12); if (claudeHist[0]?.role !== 'user') claudeHist.shift();
+  let text = '';
+  try {text = await claudeCall(SYSTEM, claudeHist, S.claudeEffort || 'medium')} catch (e) {claudeHist.pop(); return 'Teaching brain failed: ' + (e.message || e)}
+  if (/^Claude (error|declined)/.test(text)) {claudeHist.pop(); return text}
+  claudeHist.push({role: 'assistant', content: text});
+  const says = []; let delay = 0;
+  for (const ln of text.split('\n')) {
+    const t = ln.trim(); if (!t.startsWith('{')) continue;
+    let o; try {o = JSON.parse(t)} catch {continue}
+    if (o.board && typeof o.board === 'object') {const el = renderItem(o.board); if (el) {el.style.visibility = 'hidden'; setTimeout(() => {el.style.visibility = ''; writeIn(el, 2.5)}, delay * 1000)}}
+    if (o.say) {says.push(o.say); delay += Math.max(2, o.say.length / 15)}
+    if (o.ask) says.push(o.ask);
+  }
+  setStatus('Speaking', 'speak');
+  return says.length ? 'The board is already being written. Say this now, in order, in your natural voice, then stop and wait for the student:\n' + says.join('\n') : 'Nothing to say; ask the student how they want to continue.';
+}
+const recentStudentText = () => [...document.querySelectorAll('#log .msg.u')].slice(-6).map(x => '- ' + x.textContent).join('\n');
+
+/* ---------- GPT-Live 1.1 voice with a GPT-6.2 reasoning backend (delegation) ---------- */
+const LIVE_VOICE_RULES = `You are the voice of a brilliant, warm private tutor on a live call with one student, teaching advanced university mathematics, statistics, probability, econometrics and economics.
+How to talk: natural, calm, unhurried, like a great tutor sitting next to the student. Short turns. Backchannel briefly ("mm", "right") while they talk if natural, but never take the floor from them.
+Thinking pauses: when the student pauses mid-thought, says "hmm", "wait", "let me think", or is working something out, stay quiet and wait. Do not jump in after a short silence; give them room. If they stay silent for a long while, gently offer a hint.
+Interruptions: if the student cuts in, stop at once, take their point seriously, and after dealing with it offer to go back to where you were.
+Delegate all teaching content to your backend: explanations, math, derivations, examples, quizzes, checking the student's answers, and everything written on the whiteboard. Only handle greetings, acknowledgements, and conversational glue yourself. Never invent math yourself.
+Never read LaTeX, symbols or code aloud; say math the way a professor says it out loud.`;
+function backendRules() {
+  const teach = SYSTEM.slice(0, SYSTEM.indexOf('OUTPUT FORMAT (strict)'));
+  const items = SYSTEM.slice(SYSTEM.indexOf('Whiteboard items:'));
+  const mats = (sources.length || dataFiles.length) ? `\n\n# The student's materials (folder tree)\n${treeText()}\n${sources.filter(x => x.summary).map(x => `- ${x.name}: ${x.summary}`).join('\n').slice(0, 8000)}` + dataContext() : '';
+  return teach + `
+You are the teaching brain behind a live voice call. Your text is spoken aloud by the voice model, so write the way a tutor talks: short spoken sentences, no LaTeX, no markdown, no lists. One idea per reply, then a check-in question, then stop.
+Use write_board for every equation, graph, diagram or key line, one item per call, right before you talk about it, so the board fills in as the tutor speaks. Put all mathematical notation on the board, not in speech.
+Use run_python for simulations and estimates; its printed output comes back to you.
+Use search_materials before saying anything specific about the student's files. When asked to teach the files or a folder, work through them systematically with read_file in the order the folder tree suggests (start files like 00_start_here first), one part at a time, teaching each part before reading the next, and keep track of where you are.
+${S.autoDeep ? 'Use deep_think when a question needs real rigor: a proof, a derivation, a tricky probability or econometrics argument, judging whether the student is right, or diagnosing a misconception you are unsure about. Do not use it for routine explanations. Then teach from its answer in your own spoken words, putting its formal steps on the board.' : 'Deep thinking is switched off; reason carefully yourself.'}
+` + items + mats;
+}
+function relayRules() {
+  return `You are the relay behind a live voice tutor. A separate teaching brain does all the teaching: you do not explain, derive or invent content yourself.
+For anything the student needs (an explanation, the next step, an example, a quiz, checking their answer, a question about their files, continuing the lesson) call teach with a one or two sentence request that includes what the student just said. To teach the student's files in order, pass file and part (start with files like 00_start_here first, then follow the folder tree, one part at a time).
+Then speak exactly the lines it returns, naturally, and stop. Use run_python only if the student asks to run code. ${S.autoDeep ? 'Use deep_think for a proof or a really hard question, then say its CORE IDEA in plain words.' : ''}
+Lesson so far is tracked by the teaching brain; keep your own replies to greetings and short glue.` + ((sources.length || dataFiles.length) ? `\n\nThe student's files:\n${treeText()}`.slice(0, 6000) : '');
+}
+const BOARD_TOOLS = [
+  {type: 'function', name: 'write_board', description: 'Write one item on the whiteboard (title, text, eq, box, table, dag, plot, chart, py, clear). Pass the item as a JSON string in the whiteboard item format.', parameters: {type: 'object', properties: {item: {type: 'string'}}, required: ['item'], additionalProperties: false}},
+  {type: 'function', name: 'run_python', description: 'Run Python (numpy, pandas, scipy, statsmodels, matplotlib) in the page. Figures and output appear on the board; printed output is returned.', parameters: {type: 'object', properties: {code: {type: 'string'}, title: {type: 'string'}}, required: ['code'], additionalProperties: false}},
+  {type: 'function', name: 'search_materials', description: "Search the student's uploaded files and return the most relevant passages.", parameters: {type: 'object', properties: {query: {type: 'string'}}, required: ['query'], additionalProperties: false}},
+  {type: 'function', name: 'read_file', description: "Read one of the student's files in order, part by part (about 2,000 characters per part). Use it to teach a file or a whole folder systematically, e.g. start with 00_start_here.md. Returns the text and how many parts the file has.", parameters: {type: 'object', properties: {path: {type: 'string', description: 'File path or file name as shown in the folder tree'}, part: {type: 'integer', description: 'Part number, starting at 1'}}, required: ['path', 'part'], additionalProperties: false}}
+];
+function readFile(path, part) {
+  const q = String(path || '').toLowerCase().replace(/^\.?\//, '');
+  const f = sources.find(x => x.name.toLowerCase() === q) || sources.find(x => x.name.toLowerCase().endsWith('/' + q)) || sources.find(x => x.name.toLowerCase().includes(q));
+  if (!f) return `No file matching "${path}". Files: ${sources.map(x => x.name).slice(0, 60).join(', ')}`;
+  const n = f.chunks.length, i = Math.min(Math.max(1, parseInt(part) || 1), n);
+  return `[${f.name}, part ${i} of ${n}]\n${f.chunks[i - 1]}`;
+}
+const DEEP_TOOL = {type: 'function', name: 'deep_think', description: 'Ask a stronger reasoning model for a rigorous answer: proofs, derivations, subtle probability or econometrics, checking whether the student is right, diagnosing misconceptions. Slower and costs more; use only when needed.', parameters: {type: 'object', properties: {question: {type: 'string'}, context: {type: 'string'}}, required: ['question'], additionalProperties: false}};
+async function runTool(name, argStr) {
+  let a = {}; try {a = typeof argStr === 'string' ? JSON.parse(argStr || '{}') : (argStr || {})} catch {}
+  if (name === 'write_board') {let it = a.item; if (typeof it === 'string') {try {it = JSON.parse(it)} catch {return 'Invalid JSON item'}} const el = renderItem(it || {}); if (el) writeIn(el, 3); return 'written'}
+  if (name === 'run_python') {const el = renderItem({t: 'py', code: String(a.code || ''), title: a.title}); if (el) writeIn(el, 1); return el?._done ? String(await el._done).slice(0, 3000) : 'no output'}
+  if (name === 'search_materials') {const c = sourcesContext(String(a.query || '')); return c ? c.slice(0, 9000) : 'The student has not added any materials.'}
+  if (name === 'read_file') return readFile(a.path, a.part);
+  if (name === 'teach') return await teachWithClaude(a);
+  if (name === 'deep_think') {setStatus('Thinking deeply…', 'think'); try {return await deepThink(String(a.question || ''), String(a.context || ''))} finally {setStatus('Speaking', 'speak')}}
+  return 'unknown tool';
+}
+let liveDropped = store.get('liveDropped', []), liveOpening = '', liveEver = false;
+function dropPath(obj, path) {
+  const parts = path.replace(/\[(\d+)\]/g, '.$1').split('.'); let o = obj;
+  for (let i = 0; i < parts.length - 1; i++) {o = o?.[parts[i]]; if (o == null) return false}
+  const k = parts[parts.length - 1]; if (!(k in o)) return false; delete o[k]; return true;
+}
+function makeLive() {
+  let pc = null, dc = null, stream = null, audio = null, open = false, sessionId = '', tStart = 0, pausedAt = 0, standbyS = 0, lastHeard = 0, tick = 0, billedS = 0;
+  let uBubble = null, aBubble = null, greeted = false; const seen = new Set();
+  const send = ev => {if (dc?.readyState === 'open') dc.send(JSON.stringify(ev))};
+  const backendConfig = () => useClaude() ? {model: S.backend || 'gpt-6.2-sol', instructions: relayRules(), tools: [TEACH_TOOL, BOARD_TOOLS[1], ...(S.autoDeep ? [DEEP_TOOL] : [])], tool_choice: 'auto', parallel_tool_calls: false, reasoning: {effort: 'low'}} : ({model: S.backend || 'gpt-6.2-sol', instructions: backendRules(), tools: S.autoDeep ? [...BOARD_TOOLS, DEEP_TOOL] : BOARD_TOOLS, tool_choice: 'auto', parallel_tool_calls: false, reasoning: {effort: S.backendEffort || 'medium'}});
+  let lastAct = 0, lastSb = 0;
+  const meter = () => {
+    if (!open) return;
+    const now = Date.now(), wall = (now - tStart) / 1000, sb = standbyS + (pausedAt ? (now - pausedAt) / 1000 : 0), act = Math.max(0, wall - sb);
+    const p = PRICES[S.brainModel] || PRICES['gpt-live-1.1'];
+    const usd = (Math.max(act, p.initSec) * p.activeMin + sb * p.standbyMin) / 60;
+    const dUsd = usd - billedS, dAct = act - lastAct, dSb = sb - lastSb; billedS = usd; lastAct = act; lastSb = sb;
+    addUse(u => {u.voiceUsd += dUsd; u.voiceActiveS += dAct; u.voiceStandbyS += dSb});
+    const ob = overBudget(); if (ob) {log('e', `Spending limit for this ${ob} reached. The call was ended. Raise the limit in Voice and settings to continue.`); api.close()}
+    if (S.endMin > 0 && lastHeard && now - lastHeard > S.endMin * 60000) {log('t', `Call ended after ${S.endMin} minutes of quiet to save money. Tap the mic or just press Teach me to continue; the board and lesson stay.`); api.close()}
+  };
+  const handleBackendEvent = async (ev, delegationId) => {
+    const t = ev?.type || '';
+    if (t === 'response.output_item.done' && ev.item?.type === 'function_call') {
+      if (seen.has(ev.item.call_id)) return; seen.add(ev.item.call_id);
+      const out = await runTool(ev.item.name, ev.item.arguments);
+      send({type: 'response.item.create', item: {type: 'function_call_output', call_id: ev.item.call_id, output: String(out)}});
+      send({type: 'response.create'});
+    } else if (t === 'response.completed' || t === 'response.done') {
+      addUse(u => u.backendCalls++); if (ev.response?.usage) tokenCost(ev.response.model || S.backend, ev.response.usage);
+    }
+  };
+  const onEvent = async e => {
+    let m; try {m = JSON.parse(e.data)} catch {return}
+    if (m.event_id) {if (seen.has(m.event_id)) return; seen.add(m.event_id)}
+    const t = m.type || '';
+    if (t === 'response.event') return handleBackendEvent(m.event, m.delegation_id);
+    if (t.startsWith('response.') && !/transcript/.test(t)) return handleBackendEvent(m, m.delegation_id);
+    if (t === 'session.paused') {pausedAt = Date.now(); setStatus('Standby (cheaper): just talk to wake', '')}
+    else if (t === 'session.resumed') {if (pausedAt) standbyS += (Date.now() - pausedAt) / 1000; pausedAt = 0; lastHeard = Date.now(); setStatus('Live: just talk', 'listen')}
+    else if (t === 'session.delegation.created') setStatus('Thinking', 'think')
+    else if (t === 'session.usage.updated') {/* running seconds reported by OpenAI; local meter covers active vs standby */}
+    else if (t === 'session.closed') {open = false; finish()}
+    else if (t === 'error') log('e', 'Live voice: ' + (m.error?.message || m.message || 'error'));
+    else if (/transcript/.test(t)) {
+      const isUser = /input|user/.test(t) || m.role === 'user' || m.item?.role === 'user';
+      const delta = m.delta ?? '', full = m.transcript ?? m.text;
+      if (isUser) {lastHeard = Date.now(); if (delta) {if (!uBubble) uBubble = log('u', ''); uBubble.textContent += delta} if (full != null) {if (!uBubble) uBubble = log('u', ''); uBubble.textContent = full; uBubble = null} aBubble = null}
+      else {if (delta) {if (!aBubble) aBubble = log('t', ''); aBubble.textContent += delta} if (full != null) {if (!aBubble) aBubble = log('t', ''); aBubble.textContent = full; aBubble = null} setStatus('Speaking. Just talk to cut in', 'speak')}
+      $('#log').scrollTop = 1e9;
+    }
+  };
+  const finish = () => {clearInterval(tick); meter(); try {dc?.close()} catch {} try {pc?.close()} catch {} stream?.getTracks().forEach(x => x.stop()); if (audio) audio.srcObject = null; pc = dc = stream = null; open = false; $('#mic').classList.remove('on'); setStatus('Ready')};
+  const api = {
+    get open() {return open},
+    async start() {
+      if (open) return; if (!S.oaKey) {log('e', 'Add your OpenAI API key in Voice and settings to use live voice.'); $('#setBtn').click(); return}
+      const ob = overBudget(); if (ob) {log('e', `Spending limit for this ${ob} reached. Raise it in Voice and settings to continue.`); return}
+      setStatus('Connecting live voice…', 'think');
+      try {
+        pc = new RTCPeerConnection();
+        audio = new Audio(); audio.autoplay = true; pc.ontrack = ev => {audio.srcObject = ev.streams[0]};
+        stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true}});
+        pc.addTrack(stream.getTracks()[0]);
+        dc = pc.createDataChannel('oai-events'); dc.onmessage = onEvent;
+        const ready = new Promise(r => dc.onopen = r);
+        const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
+        const recap = !liveEver ? '' : [...document.querySelectorAll('#log .msg')].slice(-12).map(x => (x.classList.contains('u') ? 'Student: ' : 'Tutor: ') + x.textContent).join('\n').slice(-3000);
+        const session = {model: S.brainModel || 'gpt-live-1.1', instructions: LIVE_VOICE_RULES + `\n\nLesson topic: ${topicNow || 'not chosen yet'}.` + (liveOpening ? `\n\nAs soon as the call connects, greet the student in one short sentence and hand this request to your backend right away: "${liveOpening}"` : '') + (recap ? `\n\nThe call was resumed. The lesson so far:\n${recap}\nPick up naturally from there.` : ''),
+          audio: {output: {voice: S.oaVoice || 'cedar'}}, delegation: {type: 'responses', responses: backendConfig()},
+          wake_policy: {type: 'speech'}, idle_timeout_s: Math.min(60, Math.max(5, Math.round(S.idleS || 20)))};
+        const req = {session, transport: {type: 'webrtc', sdp: offer.sdp}}; let r, dropped = [];
+        liveDropped.forEach(pth => dropPath(req, pth));
+        for (let tries = 0; tries < 8; tries++) {
+          r = await fetch('https://api.openai.com/v1/live/sessions', {method: 'POST', headers: {'Authorization': 'Bearer ' + S.oaKey, 'Content-Type': 'application/json'}, body: JSON.stringify(req)});
+          if (r.ok) break;
+          const txt = await r.text(); let err = {}; try {err = JSON.parse(txt).error || {}} catch {}
+          /* An optional setting this API version does not know: drop just that setting and try again. */
+          if (r.status === 400 && err.code === 'unknown_parameter' && err.param && !/^(session\.model|transport)/.test(err.param) && dropPath(req, err.param)) {dropped.push(err.param); continue}
+          throw new Error('OpenAI ' + r.status + ': ' + txt.slice(0, 400));
+        }
+        if (!r.ok) throw new Error('OpenAI ' + r.status);
+        if (dropped.length) {liveDropped = [...new Set([...liveDropped, ...dropped])]; store.set('liveDropped', liveDropped); log('t', 'Note: OpenAI did not accept these optional settings, so the call runs without them: ' + dropped.join(', '))}
+        const j = await r.json(); sessionId = j.session?.id || '';
+        await pc.setRemoteDescription({type: 'answer', sdp: j.transport?.sdp || j.sdp});
+        await ready; open = true; greeted = true; liveEver = true; tStart = Date.now(); lastHeard = Date.now(); standbyS = 0; pausedAt = 0; billedS = 0; lastAct = 0; lastSb = 0;
+        addUse(u => u.sessions++);
+        tick = setInterval(meter, 1000);
+        $('#mic').classList.add('on'); setStatus('Live: just talk', 'listen');
+        log('t', 'Live call started. Talk any time, also over the tutor. It waits while you think. Tap the mic to hang up.');
+      } catch (err) {finish(); log('e', 'Live voice could not start: ' + (err.message || err) + '. You can switch the brain to GPT-Realtime 2.1 in Voice and settings.')}
+    },
+    say(text) {
+      lastHeard = Date.now();
+      if (!greeted) {greeted = true; return} /* the opening request is already in the session instructions */
+      send({type: 'response.item.create', item: {type: 'message', role: 'user', content: [{type: 'input_text', text: '(typed by the student) ' + text}]}}); send({type: 'response.create'});
+    },
+    cancel() {},
+    refresh() {const ev = {type: 'session.update', session: {delegation: {type: 'responses', responses: backendConfig()}}}; liveDropped.forEach(pth => dropPath(ev, pth)); send(ev)},
+    updateBackend() {this.refresh()},
+    close() {send({type: 'session.close'}); setTimeout(finish, 300)}
+  };
+  return api;
+}
+
+/* ---------- hands-free conversation (local copy, Chrome): always listening, barge-in ---------- */
+let hf = null;
+function makeHandsFree() {
+  const R = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (HOSTED || !R) return null;
+  let rec = null, on = false, base = 0, lastLen = 0, collecting = false, timer = 0, lastText = '';
+  const isEcho = txt => {const w = txt.toLowerCase().match(/[a-z']{3,}/g) || []; if (w.length < 2) return true; const src = curLineText.toLowerCase(); return w.filter(x => src.includes(x)).length / w.length >= 0.5};
+  const send = () => {const t = lastText.trim(); base = lastLen; collecting = false; lastText = ''; $('#live').textContent = ''; if (t) turn(t)};
+  const api = {
+    get on() {return on},
+    start() {if (on) return; on = true; base = 0; lastLen = 0; rec = new R(); rec.continuous = true; rec.interimResults = true; rec.lang = 'en-US';
+      rec.onresult = e => {
+        lastLen = e.results.length; let txt = ''; for (let i = base; i < e.results.length; i++) txt += e.results[i][0].transcript + ' ';
+        txt = txt.trim(); if (!txt) return;
+        if (busy() && !collecting) {if (isEcho(txt)) return; interrupt(); setStatus('Listening', 'listen'); const w = txt.split(/\s+/); txt = w.slice(-Math.min(w.length, 12)).join(' ')}
+        collecting = true; lastText = txt; $('#live').textContent = txt;
+        clearTimeout(timer); timer = setTimeout(send, 1500);
+      };
+      rec.onend = () => {if (on) {base = 0; lastLen = 0; try {rec.start()} catch {}}};
+      rec.onerror = e => {if (e.error === 'not-allowed') {on = false; $('#mic').classList.remove('on'); log('e', 'Microphone blocked. Allow it in Chrome to talk hands-free.')}};
+      try {rec.start()} catch {} $('#mic').classList.add('on'); log('t', 'Hands-free is on: just talk. You can cut in while the tutor speaks (headphones help it not hear itself). Tap the mic to turn it off.')},
+    stop() {on = false; clearTimeout(timer); try {rec?.stop()} catch {} $('#mic').classList.remove('on'); $('#live').textContent = ''},
+    armAfterSpeech() {if (on) {base = lastLen; collecting = false; setStatus('Your turn: just talk', 'listen')}}
+  };
+  return api;
+}
+
+/* ---------- listening ---------- */
+let listening = false, heard = '', partial = '', sendTimer = 0;
+async function startListening() {
+  if (!ears) {log('e', HOSTED ? 'Voice input needs Chrome or the Claude desktop app. You can type instead.' : 'Voice input needs Chrome. You can type instead.'); return}
+  interrupt();
+  heard = ''; partial = '';
+  let p;
+  try {p = ears.start(t => {partial = t; $('#live').textContent = (heard + ' ' + t).trim(); armSend()}, t => {heard += ' ' + t; partial = ''; $('#live').textContent = heard.trim(); armSend()})} catch (e) {log('e', 'Microphone could not start.'); return}
+  listening = true; $('#mic').classList.add('on'); setStatus('Listening', 'listen'); $('#live').textContent = 'Listening…';
+  try {await p} catch (e) {listening = false; $('#mic').classList.remove('on'); setStatus('Ready'); if (e?.code === 'not_granted') {ears = null; log('e', 'Microphone not allowed. You can type instead.')}}
+}
+const armSend = () => {clearTimeout(sendTimer); if (S.autoSend) sendTimer = setTimeout(() => stopListening(true), 1700)};
+async function stopListening(send) {
+  if (!listening) return; listening = false; clearTimeout(sendTimer);
+  $('#mic').classList.remove('on');
+  try {await ears.stop()} catch {}
+  const text = (heard + ' ' + partial).trim(); $('#live').textContent = '';
+  if (send && text) turn(text); else setStatus('Ready');
+}
+$('#mic').onclick = () => {if (RT_MODE()) {rt ||= newVoiceSession(); rt.open ? rt.close() : rt.start(); return} if (hf) {hf.on ? hf.stop() : hf.start(); return} listening ? stopListening(true) : startListening()};
+document.addEventListener('keydown', e => {if (e.code === 'Space' && !e.repeat && !/INPUT|TEXTAREA|SELECT|BUTTON/.test(document.activeElement?.tagName || '') && !$('#settings').open) {e.preventDefault(); if (RT_MODE()) {rt ||= newVoiceSession(); if (!rt.open) rt.start(); return} if (hf) {if (busy()) interrupt(); else if (!hf.on) hf.start(); return} listening ? stopListening(true) : startListening()}});
+
+/* ---------- inputs ---------- */
+$('#askForm').onsubmit = e => {e.preventDefault(); const v = $('#q').value; $('#q').value = ''; turn(v)};
+$('#startForm').onsubmit = e => {e.preventDefault(); const v = $('#topic').value.trim(); startLesson(v || (sources.length ? 'the material I uploaded' : ''))};
+function startLesson(topic) {
+  if (!topic) {$('#topic').focus(); return}
+  topicNow = topic; history = [];
+  if (hf && !hf.on && !RT_MODE()) hf.start();
+  if (RT_MODE()) rt?.refresh?.();
+  setTimeout(() => loadPy().catch(() => {}), 4000);
+  turn(`Start a live lesson on: ${topic}. Begin by finding out briefly what I already know, then teach.`, {shown: 'Teach me: ' + topic});
+}
+const EX = ['p-values and t-tests from scratch', 'Instrumental variables and the first-stage F-test', 'Difference-in-differences and parallel trends', 'Clustered standard errors', 'Regression discontinuity', 'Fixed effects and the Hausman test', 'Heteroskedasticity and robust standard errors', 'Statistical power and sample size'];
+$('#examples').innerHTML = EX.map((x, i) => `<button type="button" data-i="${i}">${esc(x)}</button>`).join('');
+$('#examples').onclick = e => {const b = e.target.closest('button'); if (b) startLesson(EX[+b.dataset.i])};
+const QUICK = [['Explain it differently', 'I do not get it yet. Explain that differently, with a new picture or example.'], ['Show the math', 'Show me the math behind that, step by step on the board.'], ['Give an example', 'Give me a concrete worked example with numbers.'], ['Slower and simpler', 'Slow down and make it simpler. Assume less.'], ['Quiz me', 'Quiz me on what we covered so far, one question at a time.'], ['Grill me like a referee', 'Act as a tough seminar discussant or referee. Ask me the hardest question someone would ask about this, then evaluate my answer.'], ['Summarize', 'Summarize what we covered on one clean board, then tell me what to study next.'], ['Next', 'I understand. Move on to the next part.']];
+$('#quick').innerHTML = QUICK.map(([l], i) => `<button type="button" data-i="${i}">${esc(l)}</button>`).join('');
+$('#quick').onclick = e => {const b = e.target.closest('button'); if (b) turn(QUICK[+b.dataset.i][1], {shown: QUICK[+b.dataset.i][0]})};
+$('#newBtn').onclick = () => {stopAll(); liveEver = false; claudeHist = []; boardRec = []; U.session = blankUse(); renderCost(); setTimeout(saveLesson, 50); if (rt?.open) rt.close(); history = []; topicNow = ''; pendingAsk = null; $('#askbar').classList.remove('on'); pages.slice(1).forEach(p => p.remove()); pages = [$('#p0')]; buildPage = $('#p0'); showPage(0); $('#log').innerHTML = ''; setStatus('Ready')};
+
+/* ---------- sources ---------- */
+let sources = store.get('sources', []), pendingImages = [];
+try {localStorage.removeItem('tutor.sources')} catch {}
+const chunk = t => {const out = []; const paras = t.replace(/\r/g, '').split(/\n\s*\n/); let c = ''; for (const p of paras) {if ((c + p).length > 1800 && c) {out.push(c.trim()); c = ''} c += p + '\n\n'; while (c.length > 2600) {out.push(c.slice(0, 2400)); c = c.slice(2400)}} if (c.trim()) out.push(c.trim()); return out};
+function allEntries() {
+  return [...sources.map((x, i) => ({path: x.name, i, kind: 's', tag: ''})), ...dataFiles.map((x, i) => ({path: x.name, i, kind: 'd', tag: 'data'})), ...pendingImages.map((f, i) => ({path: relPath(f), i, kind: 'i', tag: 'image'}))];
+}
+function buildTree() {
+  const root = {dirs: {}, files: []};
+  allEntries().forEach(e => {const parts = e.path.split('/'); let n = root; parts.slice(0, -1).forEach(d => n = n.dirs[d] ||= {dirs: {}, files: []}); n.files.push({...e, base: parts[parts.length - 1]})});
+  return root;
+}
+const countFiles = n => n.files.length + Object.values(n.dirs).reduce((a, d) => a + countFiles(d), 0);
+function treeText() {
+  const lines = []; const walkT = (n, pre) => {Object.keys(n.dirs).sort().forEach(d => {lines.push(pre + d + '/'); walkT(n.dirs[d], pre + '  ')}); n.files.sort((a, b) => a.base.localeCompare(b.base)).forEach(f => lines.push(pre + f.base + (f.tag ? ` [${f.tag}]` : '')))};
+  walkT(buildTree(), ''); const t = lines.join('\n'); return t.length > 20000 ? t.slice(0, 20000) + '\n…' : t;
+}
+function removeEntry(e) {if (e.kind === 's') sources.splice(e.i, 1); else if (e.kind === 'd') dataFiles.splice(e.i, 1); else pendingImages.splice(e.i, 1)}
+function renderSources() {
+  const box = $('#sources');
+  if (!sources.length && !pendingImages.length && !dataFiles.length) {box.innerHTML = '<div style="font-size:13px;color:var(--mute)">None yet. Add files or a folder, or just name a topic.</div>'; return}
+  box.innerHTML = '';
+  const total = sources.length + dataFiles.length + pendingImages.length;
+  const head = document.createElement('div'); head.className = 'row'; head.style.cssText = 'font-size:12px;color:var(--mute);justify-content:space-between';
+  const ht = document.createElement('span'); ht.textContent = `${total} file${total === 1 ? '' : 's'}`; const clr = document.createElement('button'); clr.textContent = 'Remove all'; clr.style.cssText = 'min-height:26px;padding:2px 8px;font-size:12px';
+  clr.onclick = () => {sources = []; dataFiles = []; pendingImages = []; plan = []; store.set('plan', plan); renderPlan(); saveSources(); renderSources()};
+  head.append(ht, clr); box.append(head);
+  const draw = (n, el, depth) => {
+    Object.keys(n.dirs).sort().forEach(d => {
+      const det = document.createElement('details'); det.open = depth < 1; const sm = document.createElement('summary'); sm.style.cssText = 'font-size:13px;font-weight:600;cursor:pointer;padding:3px 0';
+      sm.textContent = `${d}/ (${countFiles(n.dirs[d])})`; det.append(sm); const inner = document.createElement('div'); inner.style.cssText = 'padding-left:12px;border-left:1px solid var(--line);margin-left:6px;display:flex;flex-direction:column;gap:4px'; det.append(inner); el.append(det); draw(n.dirs[d], inner, depth + 1);
+    });
+    n.files.sort((a, b) => a.base.localeCompare(b.base)).forEach(f => {
+      const d = document.createElement('div'); d.className = 'src'; const sp = document.createElement('span'); sp.textContent = f.base + (f.tag ? ` (${f.tag})` : ''); sp.title = f.path;
+      const b = document.createElement('button'); b.textContent = 'Remove'; b.onclick = () => {removeEntry(f); saveSources(); renderSources()}; d.append(sp, b); el.append(d);
+    });
+  };
+  draw(buildTree(), box, 0);
+}
+/* sources persist in IndexedDB (no size worries), localStorage as fallback */
+const idb = (() => {let dbp = null; const open = () => dbp ||= new Promise((res, rej) => {try {const r = indexedDB.open('tutor', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error)} catch (e) {rej(e)}});
+  return {async get(k) {const db = await open(); return new Promise((res, rej) => {const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error)})},
+    async set(k, v) {const db = await open(); return new Promise((res, rej) => {const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error)})}}})();
+const saveSources = () => {idb.set('sources', sources).catch(() => {try {store.set('sources', sources)} catch {}})};
+let saveT = 0, restoring = true;
+function saveSoon() {if (restoring) return; clearTimeout(saveT); saveT = setTimeout(saveLesson, 1200)}
+function saveLesson() {
+  if (restoring) return;
+  const lesson = {v: 1, items: boardRec.filter(r => !r.el || r.el.isConnected).map(r => r.b), log: [...document.querySelectorAll('#log .msg')].slice(-400).map(d => [d.className, d.textContent]),
+    history: history.slice(-60), claudeHist, topicNow, cur, session: U.session, saved: Date.now()};
+  idb.set('lesson', lesson).catch(() => {try {store.set('lesson', lesson)} catch {}});
+}
+async function restoreLesson() {
+  let L = null; try {L = await idb.get('lesson')} catch {} if (!L) L = store.get('lesson', null);
+  if (L && L.v === 1) {
+    try {
+      INSTANT = true;
+      for (const b of L.items || []) {const el = renderItem(b); if (el) writeIn(el, 0)}
+      (L.log || []).forEach(([c, t]) => {const d = document.createElement('div'); d.className = c; d.textContent = t; $('#log').append(d)}); $('#log').scrollTop = 1e9;
+      history = L.history || []; claudeHist = L.claudeHist || []; topicNow = L.topicNow || '';
+      if (L.session) {U.session = Object.assign(blankUse(), L.session); renderCost()}
+      if ((L.log || []).length) liveEver = true;
+      if (pages.length > 1) showPage(Math.min(L.cur ?? pages.length - 1, pages.length - 1));
+    } catch (e) {console.warn('restore failed', e)} finally {INSTANT = false}
+  }
+  restoring = false;
+}
+setInterval(() => {if (!restoring) saveLesson()}, 5000);
+addEventListener('pagehide', () => saveLesson()); document.addEventListener('visibilitychange', () => {if (document.hidden) saveLesson()});
+idb.get('sources').then(v => {if (Array.isArray(v) && v.length && !sources.length) {sources = v; renderSources()}}).catch(() => {});
+async function extract(f) {
+  const n = f.name.toLowerCase();
+  if (n.endsWith('.pdf')) {
+    const pdf = await pdfjsLib.getDocument({data: new Uint8Array(await f.arrayBuffer())}).promise; let out = '';
+    for (let i = 1; i <= Math.min(pdf.numPages, 300); i++) {const pg = await pdf.getPage(i); const tc = await pg.getTextContent(); let last = null, line = ''; for (const it of tc.items) {if (last != null && Math.abs(it.transform[5] - last) > 2) {out += line + '\n'; line = ''} line += it.str + (it.hasEOL ? '' : ''); last = it.transform[5]} out += line + `\n\n[page ${i}]\n\n`; setStatus(`Reading ${f.name}: page ${i} of ${pdf.numPages}`, 'think')}
+    return out;
+  }
+  if (n.endsWith('.docx') || n.endsWith('.pptx')) {
+    const zip = await JSZip.loadAsync(await f.arrayBuffer());
+    const names = Object.keys(zip.files).filter(k => n.endsWith('.docx') ? k === 'word/document.xml' : /^ppt\/slides\/slide\d+\.xml$/.test(k)).sort((a, b) => (+a.match(/\d+/)?.[0] || 0) - (+b.match(/\d+/)?.[0] || 0));
+    let out = '';
+    for (const k of names) {const xml = await zip.file(k).async('string'); const doc = new DOMParser().parseFromString(xml, 'application/xml'); const paras = doc.getElementsByTagNameNS('*', 'p'); for (const p of paras) {const t = [...p.getElementsByTagNameNS('*', 't')].map(x => x.textContent).join(''); if (t.trim()) out += t + '\n'} if (n.endsWith('.pptx')) out += `\n[end of ${k.split('/').pop()}]\n\n`}
+    return out;
+  }
+  return await f.text();
+}
+const SKIP_DIR = /(^|\/)(\.git|node_modules|__pycache__|\.venv|venv|\.ipynb_checkpoints|\.Rproj\.user|\.idea|\.vscode|renv|packrat)(\/|$)/;
+const TEXT_EXT = /\.(txt|md|markdown|tex|bib|py|r|rmd|qmd|do|ado|sas|sps|m|jl|sql|json|html?|log|ya?ml|toml|cfg|ini|smcl|rtf|xml)$/i;
+const DATA_EXT = /\.(csv|tsv|dta|xlsx|xls|parquet|sav|feather|rds|rdata|pkl)$/i;
+let dataFiles = [];
+const relPath = f => f._path || f.webkitRelativePath || f.name;
+async function addFiles(list) {
+  const added = [], skipped = [];
+  list = list.filter(f => !SKIP_DIR.test(relPath(f)) && !/(^|\/)\./.test(relPath(f)));
+  let i = 0;
+  for (const f of list) {
+    i++; const name = relPath(f), lower = name.toLowerCase();
+    setStatus(`Reading ${i} of ${list.length}: ${f.name}`, 'think');
+    if (/^image\//.test(f.type) && f.size < 20e6) {pendingImages.push(f); imagesSent = false; added.push(name); continue}
+    if (DATA_EXT.test(lower)) {
+      if (f.size > 80e6) {skipped.push(name + ' (too large)'); continue}
+      let preview = '';
+      if (/\.(csv|tsv)$/.test(lower)) {try {preview = (await f.slice(0, 4000).text()).split('\n').slice(0, 8).join('\n')} catch {}}
+      dataFiles.push({name, file: f, preview, size: f.size, written: false}); added.push(name); continue;
+    }
+    if (!(lower.endsWith('.pdf') || lower.endsWith('.docx') || lower.endsWith('.pptx') || lower.endsWith('.ipynb') || TEXT_EXT.test(lower))) {skipped.push(name); continue}
+    if (f.size > 60e6) {skipped.push(name + ' (too large)'); continue}
+    try {
+      let text = lower.endsWith('.ipynb') ? (() => {return f.text().then(t => {const nb = JSON.parse(t); return (nb.cells || []).map(c => (c.cell_type === 'markdown' ? '' : '# [code]\n') + [].concat(c.source || []).join('') + (c.outputs || []).map(o => '\n# [output]\n' + [].concat(o.text || o.data?.['text/plain'] || []).join('')).join('')).join('\n\n')})})() : extract(f);
+      text = String(await text).slice(0, 600000);
+      if (!text.trim()) {skipped.push(name + ' (no text; if scanned, add screenshots)'); continue}
+      sources.push({name, chunks: chunk(text), summary: ''}); added.push(name);
+    } catch (e) {skipped.push(name + ' (could not read)')}
+  }
+  saveSources(); renderSources(); setStatus('Ready');
+  if (skipped.length) log('t', `Skipped ${skipped.length} file(s) I can't read: ${skipped.slice(0, 8).join(', ')}${skipped.length > 8 ? '…' : ''}`);
+  if (added.length) {log('t', `Added ${added.length} file(s)${dataFiles.length ? `, including ${dataFiles.length} data file(s) the tutor can analyse in Python` : ''}. Making a lesson plan…`); makePlan()}
+}
+async function walk(entry, out) {
+  if (SKIP_DIR.test(entry.fullPath)) return;
+  if (entry.isFile) {await new Promise(r => entry.file(f => {try {f._path = entry.fullPath.replace(/^\//, '')} catch {} out.push(f); r()}, r)); return}
+  if (entry.isDirectory) {const rd = entry.createReader(); for (;;) {const batch = await new Promise(r => rd.readEntries(r, () => r([]))); if (!batch.length) break; for (const e of batch) await walk(e, out)}}
+}
+$('#file').onchange = e => {addFiles([...e.target.files]); e.target.value = ''};
+$('#folder').onchange = e => {addFiles([...e.target.files]); e.target.value = ''};
+$('#addFiles').onclick = () => $('#file').click();
+$('#addFolder').onclick = () => $('#folder').click();
+$('#pickFiles').onclick = () => $('#file').click();
+$('#pickFolder').onclick = () => $('#folder').click();
+const drop = $('#drop');
+['dragover', 'dragenter'].forEach(ev => document.addEventListener(ev, e => {e.preventDefault(); drop.classList.add('hot')}));
+['dragleave', 'drop'].forEach(ev => document.addEventListener(ev, e => {e.preventDefault(); drop.classList.remove('hot')}));
+document.addEventListener('drop', async e => {
+  const items = [...(e.dataTransfer?.items || [])].map(it => it.webkitGetAsEntry?.()).filter(Boolean);
+  if (items.length) {const out = []; setStatus('Reading folder…', 'think'); for (const en of items) await walk(en, out); addFiles(out)}
+  else if (e.dataTransfer?.files?.length) addFiles([...e.dataTransfer.files]);
+});
+
+let plan = store.get('plan', []);
+function renderPlan() {
+  $('#planH').classList.toggle('hide', !plan.length);
+  $('#plan').innerHTML = plan.map((p, i) => `<button type="button" data-i="${i}" class="${p.done ? 'done' : ''}" title="${esc(p.why || '')}">${esc(p.name)}</button>`).join('');
+}
+$('#plan').onclick = e => {const b = e.target.closest('button'); if (!b) return; const p = plan[+b.dataset.i]; p.done = true; store.set('plan', plan); renderPlan(); startLesson(p.name + (p.where ? ` (as used in ${p.where})` : ''))};
+async function makePlan() {
+  const per = Math.max(1500, Math.floor(110000 / Math.max(1, sources.length)));
+  const mat = 'Folder tree:\n' + treeText() + '\n\n' + sources.map(s => `### ${s.name}\n` + s.chunks.join('\n\n').slice(0, per)).join('\n\n').slice(0, 110000) + dataContext();
+  const prompt = `You are planning a tutoring course for a student who must deeply understand the material below (for example to present and defend it). Reply with only JSON: {"sources":[{"name":"file name","summary":"2 sentences: what it is and its main claim"}],"plan":[{"name":"short topic name","why":"why it matters for this material","where":"section, table or page where it appears"}]}. The plan has 6 to 16 topics, uses the folder structure to understand how the project is organised, ordered from foundations to the most advanced, covering every statistical test, estimator, model and key concept the material relies on.\n\n${mat}`;
+  setStatus('Planning lessons', 'think');
+  try {
+    let text;
+    if (HOSTED) {if (!sample) return; text = (await sample(prompt, {modelTier: 'default', cache: {gcTime: 86400000}})).text}
+    else text = await stream('Reply with JSON only.', [{role: 'user', content: prompt}], () => {}, undefined);
+    const j = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
+    (j.sources || []).forEach(x => {const s = sources.find(s => s.name === x.name) || sources.find(s => s.name.endsWith('/' + x.name)); if (s) s.summary = String(x.summary || '')});
+    plan = (j.plan || []).map(p => ({name: String(p.name || ''), why: String(p.why || ''), where: String(p.where || '')})).filter(p => p.name);
+    store.set('plan', plan); saveSources(); renderPlan(); if (rt?.open) rt.refresh();
+    log('t', 'Lesson plan is ready in the side panel. Pick a topic, or press Teach me to start from the beginning.');
+    $('#topic').placeholder = 'Press Teach me to start, or name a part to focus on';
+  } catch (e) {log('e', errText(e))}
+  setStatus('Ready');
+}
+
+/* ---------- scratch pad (student ink) ---------- */
+const cv = $('#scratch'), cx = cv.getContext('2d'); let drawing = false, inked = false;
+const fit = () => {const r = cv.getBoundingClientRect(); if (cv.width !== Math.round(r.width) || cv.height !== Math.round(r.height)) {cv.width = Math.round(r.width); cv.height = Math.round(r.height); inked = false}};
+new ResizeObserver(fit).observe(cv);
+cv.onpointerdown = e => {drawing = true; inked = true; cv.setPointerCapture(e.pointerId); cx.lineWidth = 3; cx.lineCap = 'round'; cx.strokeStyle = '#d23b2a'; cx.beginPath(); cx.moveTo(e.offsetX, e.offsetY)};
+cv.onpointermove = e => {if (drawing) {cx.lineTo(e.offsetX, e.offsetY); cx.stroke()}};
+cv.onpointerup = () => drawing = false;
+const scratchOn = on => {cv.classList.toggle('on', on); $('#stools').classList.toggle('on', on); $('#scratchBtn').textContent = on ? 'Stop writing' : 'Write on the board'};
+$('#scratchBtn').onclick = () => scratchOn(!cv.classList.contains('on'));
+$('#sClose').onclick = () => scratchOn(false);
+$('#sClear').onclick = () => {cx.clearRect(0, 0, cv.width, cv.height); inked = false};
+let canImages = !HOSTED;
+$('#sCheck').onclick = async () => {
+  if (!inked) {log('e', 'Write your working on the board first.'); return}
+  if (!canImages) {log('e', 'Checking handwriting is not available in this view.'); return}
+  const c2 = document.createElement('canvas'); c2.width = cv.width; c2.height = cv.height; const g = c2.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c2.width, c2.height); g.drawImage(cv, 0, 0);
+  const blob = await new Promise(r => c2.toBlob(r, 'image/png'));
+  turn('Here is my handwritten working on the board (image attached, red ink). Check it carefully, say what is right, fix what is wrong, and show the correct version on the board.', {images: [blob], shown: 'Check my work (handwriting sent)'});
+};
+
+/* ---------- boot ---------- */
+renderSources(); renderPlan(); setStatus('Ready'); if (!HOSTED) renderCost();
+if (!HOSTED) {voice = makeVoice(); ears = makeEars(); hf = makeHandsFree(); if (!S.oaKey && !S.anKey) log('t', 'Local copy: open Voice and settings to add your OpenAI key for OpenAI voice and brain.')}
+else {
+  claude.use('tts').then(t => {tts = t; voice = makeVoice()}).catch(() => {});
+  claude.use('dictation').then(d => {dict = d; if (d) {d.onPartial(x => dictCb.p?.(x.text)); d.onFinal(x => dictCb.f?.(x.text)); d.onState(({state}) => {if (state === 'idle' && listening) stopListening(S.autoSend)})} ears = makeEars()}).catch(() => {});
+  claude.use('sample').then(s => {sample = s; if (!s) log('e', 'The tutor brain is not available in this view. Open the page in Claude.'); else s.limits?.().then(l => {canImages = !!l?.images}).catch(() => {})}).catch(() => {});
+  setTimeout(() => {if (!tts && S.engine === 'claude') voice = browserVoice()}, 12000);
+}
+restoreLesson();
+if (window.__loaderNote) log('t', window.__loaderNote);
+if (location.hash === "#selftest") window.__tutor = {log, renderItem, writeIn, addUse, get pages() {return pages}};
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live whiteboard tutor</title>
+<style>
+body{font:16px/1.5 Inter,system-ui,sans-serif;background:#f4f6f8;color:#14202b;margin:0;display:grid;place-items:center;min-height:100vh}
+.card{background:#fff;border:1px solid #d9e0e6;border-radius:14px;padding:28px;max-width:560px;width:calc(100% - 40px);box-shadow:0 4px 20px rgba(0,0,0,.05)}
+h1{font-size:22px;margin:0 0 6px}p{margin:8px 0;color:#43505c}label{display:block;font-weight:600;margin:14px 0 4px}
+input{width:100%;box-sizing:border-box;font:inherit;padding:9px 11px;border:1px solid #c8d1da;border-radius:9px}
+button{font:inherit;font-weight:600;margin-top:18px;padding:10px 16px;border-radius:10px;border:0;background:#1f5fbf;color:#fff;cursor:pointer}
+.err{color:#b42318;font-weight:600}.mute{font-size:13px;color:#6b7785}ol{padding-left:20px;margin:6px 0;color:#43505c}
+</style>
+</head>
+<body>
+<div class="card" id="card"><h1>Live whiteboard tutor</h1><p id="msg">Loading the latest version…</p></div>
+<script>
+/* Loader: always opens the newest tutor from your private GitHub repo, so you never need to download a new file.
+   Your lessons, whiteboards and costs live in this browser and carry over between versions. */
+(function () {
+  var CFG_KEY = 'tutor.updater', CACHE_KEY = 'tutor.appCache';
+  var cfg = {}; try { cfg = JSON.parse(localStorage.getItem(CFG_KEY) || '{}') } catch (e) {}
+  if (!cfg.repo) cfg.repo = 'netanelcohn-cyber/live-tutor';
+  var card = document.getElementById('card');
+
+  function run(html, note) {
+    window.__loaderNote = note || '';
+    document.open(); document.write(html); document.close();
+  }
+  function cached() { try { return localStorage.getItem(CACHE_KEY) } catch (e) { return null } }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';' }) }
+
+  function setup(err) {
+    card.innerHTML = '<h1>Connect automatic updates</h1>' +
+      (err ? '<p class="err">' + esc(err) + '</p>' : '') +
+      '<p>Paste a read-only GitHub token once. After that this file always opens the newest tutor.</p>' +
+      '<ol><li>Open <b>github.com/settings/personal-access-tokens/new</b></li>' +
+      '<li>Repository access: <b>Only select repositories</b>, then pick <b>live-tutor</b></li>' +
+      '<li>Permissions, Repository, Contents: <b>Read-only</b>. Generate and copy it.</li></ol>' +
+      '<label for="tok">GitHub token</label><input id="tok" type="password" autocomplete="off" placeholder="github_pat_...">' +
+      '<label for="repo">Repository</label><input id="repo" value="' + esc(cfg.repo) + '">' +
+      '<button id="go">Save and open the tutor</button>' +
+      (cached() ? ' <button id="old" style="background:#5b6875">Open the saved version</button>' : '') +
+      '<p class="mute">The token stays in this browser only and can only read that one repository.</p>';
+    document.getElementById('go').onclick = function () {
+      cfg.token = document.getElementById('tok').value.trim(); cfg.repo = document.getElementById('repo').value.trim() || cfg.repo;
+      localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); card.innerHTML = '<h1>Live whiteboard tutor</h1><p>Loading the latest version…</p>'; load();
+    };
+    var old = document.getElementById('old'); if (old) old.onclick = function () { run(cached(), 'Opened the saved version.') };
+  }
+
+  function load() {
+    if (location.hash === '#setup' || !cfg.token) { if (location.hash === '#setup') history.replaceState(null, '', location.pathname); return setup('') }
+    var ctl = new AbortController(), timer = setTimeout(function () { ctl.abort() }, 8000);
+    fetch('https://api.github.com/repos/' + cfg.repo + '/contents/index.html?ref=main&t=' + Date.now(), {
+      headers: { 'Authorization': 'Bearer ' + cfg.token, 'Accept': 'application/vnd.github.raw', 'X-GitHub-Api-Version': '2022-11-28' },
+      cache: 'no-store', signal: ctl.signal
+    }).then(function (r) {
+      clearTimeout(timer);
+      if (r.status === 401 || r.status === 403 || r.status === 404) {
+        var c = cached();
+        if (c) return run(c, 'Update check failed (GitHub said ' + r.status + '), so the saved version opened. Open this file with #setup at the end of the address to fix the token.');
+        throw { setup: 'GitHub said ' + r.status + '. Check the token has read access to ' + cfg.repo + '.' };
+      }
+      if (!r.ok) throw new Error('GitHub error ' + r.status);
+      return r.text().then(function (html) {
+        if (html.indexOf('<html') < 0) throw new Error('Unexpected file from GitHub');
+        try { localStorage.setItem(CACHE_KEY, html) } catch (e) {}
+        run(html, '');
+      });
+    }).catch(function (e) {
+      clearTimeout(timer);
+      if (e && e.setup) return setup(e.setup);
+      var c = cached();
+      if (c) return run(c, 'Could not reach GitHub, so the last saved version opened.');
+      setup('Could not reach GitHub: ' + (e && e.message || e) + '. Check your internet connection and token.');
+    });
+  }
+  load();
+})();
+</script>
+</body>
+</html>
