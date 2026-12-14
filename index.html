@@ -1036,10 +1036,19 @@ async function claudeCall(system, messages, effort, maxTokens = 16000) {
 }
 let claudeHist = [];
 const TEACH_TOOL = {type: 'function', name: 'teach', description: 'Hand the next teaching step to the teaching brain. It writes everything on the whiteboard itself and returns the exact words to say. Use it for every explanation, example, derivation, quiz, answer check, and for working through the student\'s files (pass file and part to teach a file in order).', parameters: {type: 'object', properties: {request: {type: 'string', description: 'What the student needs now, in a sentence or two, including what they just said'}, file: {type: 'string', description: 'Optional file path to teach from, e.g. 00_start_here.md'}, part: {type: 'integer', description: 'Optional part number of that file, starting at 1'}}, required: ['request'], additionalProperties: false}};
-async function teachWithClaude(a) {
+let curFile = null, filePos = {};
+function pickFile(a) {
+  if (a.file) {const f = sources.find(x => x.name.toLowerCase().endsWith(String(a.file).toLowerCase().replace(/^\.?\//, ''))); if (f) {curFile = f.name; if (a.part) filePos[f.name] = a.part}}
+  const said = (recentStudentText() + ' ' + (a.request || '')).toLowerCase();
+  const hit = sources.filter(x => {const base = x.name.split('/').pop().toLowerCase(); return base.length > 3 && said.includes(base)}).pop();
+  if (hit && hit.name !== curFile) {curFile = hit.name; filePos[hit.name] ||= 1}
+  return curFile;
+}
+async function teachWithClaude(a, stale = () => false) {
   const ob = overBudget(); if (ob) return `Spending limit for this ${ob} reached. Tell the student the session is paused for budget.`;
   setStatus('Claude is preparing the next step…', 'think');
-  const filePart = a.file ? '\n\n# File to teach now\n' + readFile(a.file, a.part || 1) : '';
+  const fname = pickFile(a);
+  const filePart = fname ? `\n\n# The file you are teaching now (in order, part by part)\n${readFile(fname, filePos[fname] || 1)}\nTeach this part in small steps over as many turns as it needs. When you have finished teaching all of this part, add the line {"next_part":true} at the end of that reply. If the student asks about something else, answer that first, then come back here.` : '';
   const mats = (sources.length || dataFiles.length) ? `\n\n# Folder tree of the student's materials\n${treeText()}` + sourcesContext(String(a.request || '')).slice(0, 10000) : '';
   const user = `[Live voice call. Another voice speaks your "say" lines aloud, so write them as natural speech with no symbols. Keep this step short: 2 to 5 lines, then an ask.]\nWhat the student said recently:\n${recentStudentText()}\n\nRequest: ${a.request || 'continue'}${filePart}${mats}`;
   claudeHist.push({role: 'user', content: user});
@@ -1052,6 +1061,8 @@ async function teachWithClaude(a) {
   for (const ln of text.split('\n')) {
     const t = ln.trim(); if (!t.startsWith('{')) continue;
     let o; try {o = JSON.parse(t)} catch {continue}
+    if (o.next_part && fname) {const f = sources.find(x => x.name === fname); filePos[fname] = (filePos[fname] || 1) + 1; if (f && filePos[fname] > f.chunks.length) {const i = sources.indexOf(f); curFile = sources[i + 1]?.name || null; if (curFile) filePos[curFile] ||= 1}}
+    if (stale()) continue;
     if (o.board && typeof o.board === 'object') {const el = renderItem(o.board); if (el) {el.style.visibility = 'hidden'; setTimeout(() => {el.style.visibility = ''; writeIn(el, 2.5)}, delay * 1000)}}
     if (o.say) {says.push(o.say); delay += Math.max(2, o.say.length / 15)}
     if (o.ask) says.push(o.ask);
@@ -1119,7 +1130,8 @@ function dropPath(obj, path) {
 function makeLive() {
   let pc = null, dc = null, stream = null, audio = null, open = false, sessionId = '', tStart = 0, pausedAt = 0, standbyS = 0, lastHeard = 0, tick = 0, billedS = 0;
   let uBubble = null, aBubble = null, greeted = false; const seen = new Set();
-  const send = ev => {if (dc?.readyState === 'open') dc.send(JSON.stringify(ev))};
+  let evN = 0; const send = ev => {if (dc?.readyState === 'open') dc.send(JSON.stringify({event_id: 'evt_' + Date.now().toString(36) + '_' + (evN++), ...ev}))};
+  let clientMode = false, activeDel = '';
   const backendConfig = () => useClaude() ? {model: S.backend || 'gpt-6.2-sol', instructions: relayRules(), tools: [TEACH_TOOL, BOARD_TOOLS[1], ...(S.autoDeep ? [DEEP_TOOL] : [])], tool_choice: 'auto', parallel_tool_calls: false, reasoning: {effort: 'low'}} : ({model: S.backend || 'gpt-6.2-sol', instructions: backendRules(), tools: S.autoDeep ? [...BOARD_TOOLS, DEEP_TOOL] : BOARD_TOOLS, tool_choice: 'auto', parallel_tool_calls: false, reasoning: {effort: S.backendEffort || 'medium'}});
   let lastAct = 0, lastSb = 0;
   const meter = () => {
@@ -1143,6 +1155,20 @@ function makeLive() {
       addUse(u => u.backendCalls++); if (ev.response?.usage) tokenCost(ev.response.model || S.backend, ev.response.usage);
     }
   };
+  /* Claude mode: GPT-Live hands each request to this page (client delegation); Claude teaches, GPT-Live only speaks. */
+  const onDelegation = async id => {
+    activeDel = id; setStatus('Claude is preparing the next step…', 'think');
+    send({type: 'session.thinking.append', delegation_id: id, content: 'The teaching brain is preparing the next step. Say at most a very short filler like "let me put that on the board", then wait for the commentary.'});
+    const stale = () => activeDel !== id || !open;
+    const said = await teachWithClaude({request: 'Continue the live lesson. Respond to what the student just said.'}, stale);
+    if (stale()) return;
+    const text = String(said).replace(/^The board is already being written\. Say this now, in order, in your natural voice, then stop and wait for the student:\n/, '');
+    const parts = []; let cur = '';
+    for (const line of text.split('\n')) {if ((cur + ' ' + line).length > 1200 && cur) {parts.push(cur); cur = line} else cur = cur ? cur + ' ' + line : line}
+    if (cur) parts.push(cur);
+    parts.forEach(c => send({type: 'session.commentary.append', delegation_id: id, content: c}));
+    setStatus('Speaking. Just talk to cut in', 'speak');
+  };
   const onEvent = async e => {
     let m; try {m = JSON.parse(e.data)} catch {return}
     if (m.event_id) {if (seen.has(m.event_id)) return; seen.add(m.event_id)}
@@ -1151,11 +1177,13 @@ function makeLive() {
     if (t.startsWith('response.') && !/transcript/.test(t)) return handleBackendEvent(m, m.delegation_id);
     if (t === 'session.paused') {pausedAt = Date.now(); setStatus('Standby (cheaper): just talk to wake', '')}
     else if (t === 'session.resumed') {if (pausedAt) standbyS += (Date.now() - pausedAt) / 1000; pausedAt = 0; lastHeard = Date.now(); setStatus('Live: just talk', 'listen')}
-    else if (t === 'session.delegation.created') setStatus('Thinking', 'think')
+    else if (t === 'session.delegation.created') {if (clientMode) onDelegation(m.delegation?.id || m.delegation_id || ''); else setStatus('Thinking', 'think')}
     else if (t === 'session.usage.updated') {/* running seconds reported by OpenAI; local meter covers active vs standby */}
     else if (t === 'session.closed') {open = false; finish()}
-    else if (t === 'error') log('e', 'Live voice: ' + (m.error?.message || m.message || 'error'));
+    else if (t === 'error') {const msg = m.error?.message || m.message || 'error'; if (/No tool call found/i.test(msg)) console.warn('stale tool result ignored:', msg); else log('e', 'Live voice: ' + msg)}
     else if (/transcript/.test(t)) {
+      /* GPT-Live reports speech as session.input_transcript / session.output_transcript; once those are seen, ignore any other transcript stream so words are not doubled */
+      if (/^session\.(input|output)_transcript/.test(t)) usesSessionTranscripts = true; else if (usesSessionTranscripts) return;
       const isUser = /input|user/.test(t) || m.role === 'user' || m.item?.role === 'user';
       const delta = m.delta ?? '', full = m.transcript ?? m.text;
       if (isUser) {lastHeard = Date.now(); if (delta) {if (!uBubble) uBubble = log('u', ''); uBubble.textContent += delta} if (full != null) {if (!uBubble) uBubble = log('u', ''); uBubble.textContent = full; uBubble = null} aBubble = null}
@@ -1163,7 +1191,8 @@ function makeLive() {
       $('#log').scrollTop = 1e9;
     }
   };
-  const finish = () => {clearInterval(tick); meter(); try {dc?.close()} catch {} try {pc?.close()} catch {} stream?.getTracks().forEach(x => x.stop()); if (audio) audio.srcObject = null; pc = dc = stream = null; open = false; $('#mic').classList.remove('on'); setStatus('Ready')};
+  let usesSessionTranscripts = false;
+  const finish = () => {clearInterval(tick); activeDel = ''; meter(); try {dc?.close()} catch {} try {pc?.close()} catch {} stream?.getTracks().forEach(x => x.stop()); if (audio) audio.srcObject = null; pc = dc = stream = null; open = false; $('#mic').classList.remove('on'); setStatus('Ready')};
   const api = {
     get open() {return open},
     async start() {
@@ -1178,9 +1207,10 @@ function makeLive() {
         dc = pc.createDataChannel('oai-events'); dc.onmessage = onEvent;
         const ready = new Promise(r => dc.onopen = r);
         const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
+        clientMode = useClaude(); usesSessionTranscripts = false;
         const recap = !liveEver ? '' : [...document.querySelectorAll('#log .msg')].slice(-12).map(x => (x.classList.contains('u') ? 'Student: ' : 'Tutor: ') + x.textContent).join('\n').slice(-3000);
-        const session = {model: S.brainModel || 'gpt-live-1.1', instructions: LIVE_VOICE_RULES + `\n\nLesson topic: ${topicNow || 'not chosen yet'}.` + (liveOpening ? `\n\nAs soon as the call connects, greet the student in one short sentence and hand this request to your backend right away: "${liveOpening}"` : '') + (recap ? `\n\nThe call was resumed. The lesson so far:\n${recap}\nPick up naturally from there.` : ''),
-          audio: {output: {voice: S.oaVoice || 'cedar'}}, delegation: {type: 'responses', responses: backendConfig()},
+        const session = {model: S.brainModel || 'gpt-live-1.1', instructions: (clientMode ? LIVE_VOICE_RULES.replace('Delegate all teaching content to your backend', 'Delegate all teaching content to your backend (the teaching brain). When its commentary arrives, say it closely, nearly word for word, because it is carefully worded and matches what is being written on the whiteboard. Delegate') : LIVE_VOICE_RULES) + `\n\nLesson topic: ${topicNow || 'not chosen yet'}.` + (liveOpening ? `\n\nAs soon as the call connects, greet the student in one short sentence and hand this request to your backend right away: "${liveOpening}"` : '') + (recap ? `\n\nThe call was resumed. The lesson so far:\n${recap}\nPick up naturally from there.` : ''),
+          audio: {output: {voice: S.oaVoice || 'cedar'}}, delegation: clientMode ? {type: 'client', acknowledgement_delay_ms: 800} : {type: 'responses', responses: backendConfig()},
           wake_policy: {type: 'speech'}, idle_timeout_s: Math.min(60, Math.max(5, Math.round(S.idleS || 20)))};
         const req = {session, transport: {type: 'webrtc', sdp: offer.sdp}}; let r, dropped = [];
         liveDropped.forEach(pth => dropPath(req, pth));
@@ -1206,10 +1236,11 @@ function makeLive() {
     say(text) {
       lastHeard = Date.now();
       if (!greeted) {greeted = true; return} /* the opening request is already in the session instructions */
+      if (clientMode) {send({type: 'session.thinking.append', delegation_id: null, content: 'The student typed: ' + text.slice(0, 1500) + '. Hand this to your backend now.'}); return}
       send({type: 'response.item.create', item: {type: 'message', role: 'user', content: [{type: 'input_text', text: '(typed by the student) ' + text}]}}); send({type: 'response.create'});
     },
     cancel() {},
-    refresh() {const ev = {type: 'session.update', session: {delegation: {type: 'responses', responses: backendConfig()}}}; liveDropped.forEach(pth => dropPath(ev, pth)); send(ev)},
+    refresh() {if (clientMode) return; const ev = {type: 'session.update', session: {delegation: {type: 'responses', responses: backendConfig()}}}; liveDropped.forEach(pth => dropPath(ev, pth)); send(ev)},
     updateBackend() {this.refresh()},
     close() {send({type: 'session.close'}); setTimeout(finish, 300)}
   };
@@ -1282,7 +1313,7 @@ $('#examples').onclick = e => {const b = e.target.closest('button'); if (b) star
 const QUICK = [['Explain it differently', 'I do not get it yet. Explain that differently, with a new picture or example.'], ['Show the math', 'Show me the math behind that, step by step on the board.'], ['Give an example', 'Give me a concrete worked example with numbers.'], ['Slower and simpler', 'Slow down and make it simpler. Assume less.'], ['Quiz me', 'Quiz me on what we covered so far, one question at a time.'], ['Grill me like a referee', 'Act as a tough seminar discussant or referee. Ask me the hardest question someone would ask about this, then evaluate my answer.'], ['Summarize', 'Summarize what we covered on one clean board, then tell me what to study next.'], ['Next', 'I understand. Move on to the next part.']];
 $('#quick').innerHTML = QUICK.map(([l], i) => `<button type="button" data-i="${i}">${esc(l)}</button>`).join('');
 $('#quick').onclick = e => {const b = e.target.closest('button'); if (b) turn(QUICK[+b.dataset.i][1], {shown: QUICK[+b.dataset.i][0]})};
-$('#newBtn').onclick = () => {stopAll(); liveEver = false; claudeHist = []; boardRec = []; U.session = blankUse(); renderCost(); setTimeout(saveLesson, 50); if (rt?.open) rt.close(); history = []; topicNow = ''; pendingAsk = null; $('#askbar').classList.remove('on'); pages.slice(1).forEach(p => p.remove()); pages = [$('#p0')]; buildPage = $('#p0'); showPage(0); $('#log').innerHTML = ''; setStatus('Ready')};
+$('#newBtn').onclick = () => {stopAll(); liveEver = false; claudeHist = []; curFile = null; filePos = {}; boardRec = []; U.session = blankUse(); renderCost(); setTimeout(saveLesson, 50); if (rt?.open) rt.close(); history = []; topicNow = ''; pendingAsk = null; $('#askbar').classList.remove('on'); pages.slice(1).forEach(p => p.remove()); pages = [$('#p0')]; buildPage = $('#p0'); showPage(0); $('#log').innerHTML = ''; setStatus('Ready')};
 
 /* ---------- sources ---------- */
 let sources = store.get('sources', []), pendingImages = [];
@@ -1333,7 +1364,7 @@ function saveSoon() {if (restoring) return; clearTimeout(saveT); saveT = setTime
 function saveLesson() {
   if (restoring) return;
   const lesson = {v: 1, items: boardRec.filter(r => !r.el || r.el.isConnected).map(r => r.b), log: [...document.querySelectorAll('#log .msg')].slice(-400).map(d => [d.className, d.textContent]),
-    history: history.slice(-60), claudeHist, topicNow, cur, session: U.session, saved: Date.now()};
+    history: history.slice(-60), claudeHist, curFile, filePos, topicNow, cur, session: U.session, saved: Date.now()};
   idb.set('lesson', lesson).catch(() => {try {store.set('lesson', lesson)} catch {}});
 }
 async function restoreLesson() {
@@ -1343,7 +1374,7 @@ async function restoreLesson() {
       INSTANT = true;
       for (const b of L.items || []) {const el = renderItem(b); if (el) writeIn(el, 0)}
       (L.log || []).forEach(([c, t]) => {const d = document.createElement('div'); d.className = c; d.textContent = t; $('#log').append(d)}); $('#log').scrollTop = 1e9;
-      history = L.history || []; claudeHist = L.claudeHist || []; topicNow = L.topicNow || '';
+      history = L.history || []; claudeHist = L.claudeHist || []; curFile = L.curFile || null; filePos = L.filePos || {}; topicNow = L.topicNow || '';
       if (L.session) {U.session = Object.assign(blankUse(), L.session); renderCost()}
       if ((L.log || []).length) liveEver = true;
       if (pages.length > 1) showPage(Math.min(L.cur ?? pages.length - 1, pages.length - 1));
